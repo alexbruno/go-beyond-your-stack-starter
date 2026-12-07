@@ -4,6 +4,8 @@ const byId = {};          // id -> skill
 const profile = { skills: [], goal: null, gapOverrides: { added: [], removed: [] } };
 const gap = { automatic: [], added: [], removed: [], effective: [] };
 let goalTargets = [];   // local target skill ids being edited
+let path = null;        // current PathView from /api/path
+let previousPath = null;// snapshot before a profile/gap mutation (adaptation banner)
 
 const els = {
   status: document.getElementById("status"),
@@ -30,6 +32,16 @@ const els = {
   gapAddSearch: document.getElementById("gap-add-search"),
   gapAddBtn: document.getElementById("gap-add-btn"),
   removedList: document.getElementById("removed-list"),
+  pathPanel: document.getElementById("path-panel"),
+  pathState: document.getElementById("path-state"),
+  adaptationBanner: document.getElementById("adaptation-banner"),
+  pathSummary: document.getElementById("path-summary"),
+  pathCompleted: document.getElementById("path-completed"),
+  pathTotal: document.getElementById("path-total"),
+  pathPercent: document.getElementById("path-percent"),
+  pathProgress: document.getElementById("path-progress"),
+  pathList: document.getElementById("path-list"),
+  pathNext: document.getElementById("path-next"),
 };
 
 function pathLabel(id) {
@@ -225,7 +237,9 @@ async function loadState() {
   renderGoalTargets();
   renderProfile();
 
+  previousPath = null; // fresh load: no adaptation banner
   await loadGap();
+  await loadPath();
 }
 
 async function loadGap() {
@@ -277,6 +291,145 @@ function renderGap() {
   }
 }
 
+async function loadPath() {
+  const res = await fetchJSON("/api/path", "GET");
+  if (!res.ok) {
+    showFeedback("error", "Failed to load path: " + res.message);
+    return;
+  }
+  path = res.data;
+  renderPath();
+}
+
+function renderPath() {
+  if (!path) return;
+  const state = path.state;
+  els.pathPanel.style.display = "block";
+
+  let msg = "";
+  switch (state) {
+    case "no_goal":
+      msg = "No goal set yet. Set a goal above to see your learning path.";
+      break;
+    case "empty_gap":
+      msg = "Your goal is already met (0 missing skills). Expand the goal or add manual skills to the gap.";
+      break;
+    case "complete":
+      msg = "Your learning path is complete (100%). No next step — consider updating your goal.";
+      break;
+  }
+  els.pathState.textContent = msg;
+  els.pathState.style.display = msg ? "block" : "none";
+
+  if (state === "in_progress") {
+    els.pathSummary.style.display = "block";
+    els.pathProgress.style.display = "block";
+    els.pathCompleted.textContent = "Completed: " + path.completedCount;
+    els.pathTotal.textContent = "Total: " + path.totalCount;
+    els.pathPercent.textContent = "Progress: " + path.percent + "%";
+    els.pathProgress.value = path.percent;
+    els.pathProgress.max = 100;
+    renderPathSteps();
+    els.pathNext.textContent = path.nextStepId != null ? "Next step: " + path.nextStepId : "";
+  } else {
+    els.pathSummary.style.display = "none";
+    els.pathProgress.style.display = "none";
+    els.pathList.innerHTML = "";
+    els.pathNext.textContent = "";
+  }
+}
+
+function renderPathSteps() {
+  els.pathList.innerHTML = "";
+  for (const s of path.steps) {
+    const li = document.createElement("li");
+    li.className = "path-step" +
+      (s.completed ? " completed" : "") +
+      (path.nextStepId == s.skill.id ? " next" : "");
+
+    const label = document.createElement("div");
+    label.className = "path-label";
+    label.textContent = (s.path || []).join(" › ");
+    li.appendChild(label);
+
+    const meta = document.createElement("div");
+    meta.className = "path-meta";
+    const badge = document.createElement("span");
+    badge.className = "role-badge " + s.role;
+    badge.textContent = s.role;
+    meta.appendChild(badge);
+    const focus = document.createElement("span");
+    focus.className = "study-focus";
+    focus.textContent = "focus: " + s.studyFocus;
+    meta.appendChild(focus);
+    if (s.pendingPrerequisites && s.pendingPrerequisites.length > 0) {
+      const pend = document.createElement("span");
+      pend.className = "pending";
+      pend.textContent = "\u26a0 pending: " + s.pendingPrerequisites.map((p) => p.name).join(", ");
+      meta.appendChild(pend);
+    }
+    li.appendChild(meta);
+
+    if (path.nextStepId == s.skill.id) {
+      const nb = document.createElement("span");
+      nb.className = "next-badge";
+      nb.textContent = "NEXT";
+      li.appendChild(nb);
+    }
+
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = s.completed;
+    cb.setAttribute("aria-label", "Mark " + s.skill.name + " complete");
+    cb.onchange = (function (id, completed) { return () => updateStep(id, !completed, ""); })(s.skill.id, s.completed);
+    li.appendChild(cb);
+
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.className = "path-note-input";
+    inp.value = s.note || "";
+    inp.placeholder = "Note\u2026";
+    inp.onchange = (function (id, completed) { return () => updateStep(id, completed, inp.value); })(s.skill.id, s.completed);
+    li.appendChild(inp);
+
+    els.pathList.appendChild(li);
+  }
+}
+
+async function updateStep(id, completed, note) {
+  const res = await fetchJSON("/api/path/steps/" + id, "PUT", { completed: completed, note: note });
+  if (!res.ok) {
+    showFeedback("error", res.message || "Failed to update step");
+    return;
+  }
+  path = res.data;
+  renderPath();
+  showFeedback("success", "Step updated");
+}
+
+function showAdaptationBanner() {
+  if (!previousPath || !path) return;
+  const oldIds = new Set((previousPath.steps || []).map((s) => s.skill.id));
+  const newIds = new Set((path.steps || []).map((s) => s.skill.id));
+  const added = path.steps.filter((s) => !oldIds.has(s.skill.id));
+  const removed = previousPath.steps.filter((s) => !newIds.has(s.skill.id));
+  const keptCompleted = path.steps.filter((s) => s.completed && oldIds.has(s.skill.id));
+  const archivedCompleted = previousPath.steps.filter((s) => s.completed && !newIds.has(s.skill.id));
+
+  if (added.length === 0 && removed.length === 0 && archivedCompleted.length === 0) {
+    els.adaptationBanner.style.display = "none";
+    return;
+  }
+  const parts = [];
+  if (added.length) parts.push(added.length + " added");
+  if (removed.length) parts.push(removed.length + " removed");
+  if (keptCompleted.length) parts.push(keptCompleted.length + " kept completed");
+  if (archivedCompleted.length) parts.push(archivedCompleted.length + " archived (progress kept)");
+  els.adaptationBanner.textContent = "Path adapted: " + parts.join(", ") + ".";
+  els.adaptationBanner.className = "feedback";
+  els.adaptationBanner.style.display = "block";
+}
+
 async function removeFromGap(id) {
   const nextRemoved = [...new Set([...profile.gapOverrides.removed, id])];
   await saveOverrides(profile.gapOverrides.added, nextRemoved);
@@ -288,6 +441,7 @@ async function addToGap(id) {
 }
 
 async function saveOverrides(added, removed) {
+  previousPath = path ? JSON.parse(JSON.stringify(path)) : null;
   const res = await fetchJSON("/api/gap/overrides", "PUT", { added, removed });
   if (!res.ok) {
     showFeedback("error", res.message || "Failed to save gap overrides");
@@ -297,9 +451,12 @@ async function saveOverrides(added, removed) {
   profile.gapOverrides.added = res.data.added.map((s) => s.id);
   profile.gapOverrides.removed = res.data.removed.map((s) => s.id);
   await loadGap();
+  await loadPath();
+  showAdaptationBanner();
 }
 
 async function saveProfile() {
+  previousPath = path ? JSON.parse(JSON.stringify(path)) : null;
   const goal = profile.goal
     ? {
         type: profile.goal.type,
@@ -323,6 +480,8 @@ async function saveProfile() {
   renderGoalTargets();
   renderProfile();
   await loadGap();
+  await loadPath();
+  showAdaptationBanner();
 }
 
 // ---- event wiring ----
