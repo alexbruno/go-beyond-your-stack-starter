@@ -302,6 +302,100 @@ func TestGapAndOverrides(t *testing.T) {
 	}
 }
 
+func TestGapNoGoalAfterClearingGoal(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax)
+
+	// Set a goal with an override added.
+	exec(mux, "PUT", "/api/profile", map[string]any{
+		"skills": []any{},
+		"goal":   map[string]any{"type": "role", "description": "x", "targetSkills": []any{113}},
+	})
+	exec(mux, "PUT", "/api/gap/overrides", map[string]any{"added": []any{13}, "removed": []any{}})
+
+	// Clear the goal.
+	w := exec(mux, "PUT", "/api/profile", map[string]any{"skills": []any{}, "goal": nil})
+	if w.Code != 200 {
+		t.Fatalf("expected 200, got %d %s", w.Code, w.Body.String())
+	}
+
+	// Gap must have empty automatic and effective; added still echoed.
+	w = exec(mux, "GET", "/api/gap", nil)
+	if w.Code != 200 {
+		t.Fatalf("expected 200, got %d %s", w.Code, w.Body.String())
+	}
+	b := bodyOf(t, w)
+	if len(b["automatic"].([]any)) != 0 {
+		t.Fatalf("expected empty automatic, got %v", b["automatic"])
+	}
+	if len(b["effective"].([]any)) != 0 {
+		t.Fatalf("expected empty effective, got %v", b["effective"])
+	}
+	added := idsOf(b["added"].([]any))
+	if !sliceEq(added, []int{13}) {
+		t.Fatalf("expected added echoed [13], got %v", added)
+	}
+}
+
+func TestTrailingJSONRejected(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax)
+
+	cases := []string{
+		`{"skills":[],"goal":null}]`,
+		`{"skills":[],"goal":null} }`,
+		`{"skills":[],"goal":null}trailing`,
+		`{"skills":[],"goal":null}"extra"`,
+	}
+	for _, body := range cases {
+		r, _ := http.NewRequest("PUT", "/api/profile", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != 400 || codeOf(t, w) != "invalid_json" {
+			t.Fatalf("body %q: expected 400 invalid_json, got %d %s", body, w.Code, w.Body.String())
+		}
+	}
+}
+
+func TestTrailingWhitespaceAccepted(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax)
+
+	r, _ := http.NewRequest("PUT", "/api/profile", strings.NewReader(`{"skills":[],"goal":null}   `))
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	if w.Code != 200 {
+		t.Fatalf("expected 200 with trailing whitespace, got %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestBodyLimitBoundary(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax)
+
+	// A body larger than 1 MiB must fail with 413 request_too_large.
+	over := make([]byte, maxBodyBytes+10)
+	for i := range over {
+		over[i] = 'x'
+	}
+	body := `{"skills":[],"goal":null,"padding":"` + string(over) + `"}`
+	r, _ := http.NewRequest("PUT", "/api/profile", strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	if w.Code != 413 || codeOf(t, w) != "request_too_large" {
+		t.Fatalf("expected 413 request_too_large, got %d %s", w.Code, w.Body.String())
+	}
+
+	// A small valid body still passes.
+	w = exec(mux, "PUT", "/api/profile", map[string]any{"skills": []any{}, "goal": nil})
+	if w.Code != 200 {
+		t.Fatalf("expected 200 for small body, got %d %s", w.Code, w.Body.String())
+	}
+}
+
 func TestStaticIndex(t *testing.T) {
 	svc, tax := newTestSuite(t)
 	mux := New(svc, tax)

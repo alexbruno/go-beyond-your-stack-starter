@@ -25,6 +25,8 @@ func statusFor(code string) int {
 		return http.StatusBadRequest
 	case "goal_required":
 		return http.StatusConflict
+	case "request_too_large":
+		return http.StatusRequestEntityTooLarge
 	case "unsupported_media_type":
 		return http.StatusUnsupportedMediaType
 	case "method_not_allowed":

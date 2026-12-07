@@ -63,8 +63,9 @@ func withMiddleware(next http.HandlerFunc) http.HandlerFunc {
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		start := time.Now()
 
-		// Body limit: read the whole body capped at 1 MiB + 1 byte to detect over-limit.
-		limited := http.MaxBytesReader(rec, r.Body, maxBodyBytes+1)
+		// Body limit: read the whole body capped at 1 MiB. Exactly 1 MiB passes;
+		// anything larger fails with 413.
+		limited := http.MaxBytesReader(rec, r.Body, maxBodyBytes)
 		body, err := io.ReadAll(limited)
 		if err != nil {
 			var maxErr *http.MaxBytesError
@@ -133,13 +134,16 @@ func SignalContext() (context.Context, context.CancelFunc) {
 }
 
 // MustReadJSON decodes a JSON body, rejecting unknown fields and trailing data.
+// After decoding the target value, a second Decode into an empty struct must
+// return io.EOF; anything else means trailing bytes (e.g. "]", "}", garbage).
 func MustReadJSON(data []byte, v any) error {
 	dec := json.NewDecoder(io.NopCloser(bytes.NewReader(data)))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&v); err != nil {
 		return err
 	}
-	if dec.More() {
+	var empty struct{}
+	if err := dec.Decode(&empty); err != io.EOF {
 		return io.ErrUnexpectedEOF
 	}
 	return nil
