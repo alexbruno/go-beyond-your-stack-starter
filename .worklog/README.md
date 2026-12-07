@@ -116,6 +116,30 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Commits:** `d16d055` (first implementing code, carries `Decision: D8`); `24f2f98` (worklog entry committed after the code because history must not be rewritten).
 - **Looking back:** TBD.
 
+### D9. Local multi-provider agent configuration behind a provider interface
+
+- **When:** day 2 (B3)
+- **Area:** architecture, agent, security
+- **Context:** B3 must support Gemini, Anthropic, OpenAI, and Custom (OpenAI-compatible) with on-demand calls, while keeping keys local and never echoing them. Built-in providers need only an API key and model; Custom additionally needs a Base URL. The app must stay usable with no provider configured.
+- **Options considered:** (1) call provider APIs directly from HTTP handlers; (2) force every provider through one OpenAI-compatible adapter; (3) a small `Provider` interface with four adapters, a local config store, and a factory.
+- **Choice:** `internal/agent` with a `Provider` interface and four adapters (Gemini, Anthropic, OpenAI, Custom OpenAI-compatible); config in `data/agent.json` (version 1, atomic write, `0600`), missing/corrupt config treated as “not configured”; a blank API key on save keeps the existing key for the same provider; status exposes only provider/model/baseUrl and provider metadata (labels, default/richer models), never the key.
+- **Why:** Standard-library only, testable with `httptest`, isolates provider wire formats, and keeps secrets out of the core state/logs/UI. Trade-off: four small adapters instead of one generic client.
+- **Agent's role:** Architect defined the provider/config contract; implementation stays with the Developer.
+- **Commits:** `691bc53` (first implementing commit carries `Decision: D9`).
+- **Looking back:** TBD.
+
+### D10. On-demand AI with deterministic fallback, explicit mode/reason/retry, and failure simulation
+
+- **When:** day 2 (B3)
+- **Area:** agent, resilience, UX
+- **Context:** LLM calls can be unconfigured, fail, time out, or return invalid output; the hackathon scores graceful degradation. AI guidance also becomes stale when the profile/goal/path changes.
+- **Options considered:** (1) return a 5xx on AI failure; (2) silently substitute deterministic text; (3) return deterministic guidance explicitly labeled with mode, reason, and a retry action, plus a failure-simulation toggle.
+- **Choice:** Every AI action is on-demand and always returns 200 with either `mode:"ai"` or `mode:"fallback"`; no config, simulated failure, timeout, provider error, or invalid output produces deterministic taxonomy/profile/path guidance with a secret-free `fallbackReason`; `simulateFailure` bypasses the provider without touching credentials; the plan response carries an input fingerprint (profile + goal + path + progress) and `GET /api/agent/status` exposes the current fingerprint so the UI can mark stale plans as outdated.
+- **Why:** The user is never blocked, degradation is visible and demoable in one click, and stale AI guidance is explicit. Trade-off: fallback guidance is less personalized than a live LLM.
+- **Agent's role:** Architect defined the fallback/mode/fingerprint contract; the Product Owner confirmed the three flows and the failure simulator.
+- **Commits:** `61965a1` (first implementing commit carries `Decision: D10`).
+- **Looking back:** TBD.
+
 ## Anything else
 
 - Starter files (`README.md`, `skills.json`, `STACK_TIERS.md`, `.worklog/README.md`) were imported from the hackathon starter repo alongside `AGENTS.md` and `data/.gitignore` for local-only runtime config.
