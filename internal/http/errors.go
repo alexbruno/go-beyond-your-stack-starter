@@ -21,7 +21,8 @@ func statusFor(code string) int {
 	case "invalid_json", "unknown_skill", "duplicate_skill", "duplicate_target_skill",
 		"duplicate_override_skill", "invalid_level", "invalid_years", "invalid_note",
 		"invalid_goal_type", "invalid_goal_description", "invalid_goal_targets",
-		"skill_already_in_profile", "invalid_skill_id", "invalid_step_payload":
+		"skill_already_in_profile", "invalid_skill_id", "invalid_step_payload",
+		"invalid_provider", "invalid_model", "invalid_base_url", "missing_api_key":
 		return http.StatusBadRequest
 	case "goal_required":
 		return http.StatusConflict

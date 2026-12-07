@@ -13,6 +13,16 @@ const (
 	maxDescriptionRunes = 200
 )
 
+// MaxGoalDescriptionRunes is the maximum description length in runes for a
+// goal. Exported so callers outside the domain package can validate goal text.
+var MaxGoalDescriptionRunes = maxDescriptionRunes
+
+// ValidGoalType reports whether t is a known goal type.
+func ValidGoalType(t GoalType) bool {
+	_, ok := validGoalTypes[t]
+	return ok
+}
+
 // ValidationError is a typed error carrying a machine-readable code and
 // optional field name, safe to surface to end users.
 type ValidationError struct {

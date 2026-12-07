@@ -104,7 +104,7 @@ func sliceEq(a, b []int) bool {
 
 func TestTaxonomyGet(t *testing.T) {
 	svc, tax := newTestSuite(t)
-	mux := New(svc, tax)
+	mux := New(svc, tax, nil)
 	w := exec(mux, "GET", "/api/taxonomy", nil)
 	if w.Code != 200 {
 		t.Fatalf("expected 200, got %d", w.Code)
@@ -118,7 +118,7 @@ func TestTaxonomyGet(t *testing.T) {
 
 func TestProfileZeroSkills(t *testing.T) {
 	svc, tax := newTestSuite(t)
-	mux := New(svc, tax)
+	mux := New(svc, tax, nil)
 	w := exec(mux, "PUT", "/api/profile", map[string]any{"skills": []any{}, "goal": nil})
 	if w.Code != 200 {
 		t.Fatalf("expected 200, got %d body=%s", w.Code, w.Body.String())
@@ -134,7 +134,7 @@ func TestProfileZeroSkills(t *testing.T) {
 
 func TestProfileWithGoal(t *testing.T) {
 	svc, tax := newTestSuite(t)
-	mux := New(svc, tax)
+	mux := New(svc, tax, nil)
 	body := map[string]any{
 		"skills": []any{},
 		"goal": map[string]any{
@@ -160,7 +160,7 @@ func TestProfileWithGoal(t *testing.T) {
 
 func TestProfileValidation(t *testing.T) {
 	svc, tax := newTestSuite(t)
-	mux := New(svc, tax)
+	mux := New(svc, tax, nil)
 
 	cases := []struct {
 		name string
@@ -184,7 +184,7 @@ func TestProfileValidation(t *testing.T) {
 
 func TestGoalValidation(t *testing.T) {
 	svc, tax := newTestSuite(t)
-	mux := New(svc, tax)
+	mux := New(svc, tax, nil)
 
 	cases := []struct {
 		name string
@@ -209,7 +209,7 @@ func TestGoalValidation(t *testing.T) {
 
 func TestMalformedJSONAndMediaType(t *testing.T) {
 	svc, tax := newTestSuite(t)
-	mux := New(svc, tax)
+	mux := New(svc, tax, nil)
 
 	r, _ := http.NewRequest("PUT", "/api/profile", strings.NewReader("{not json"))
 	r.Header.Set("Content-Type", "application/json")
@@ -235,7 +235,7 @@ func TestMalformedJSONAndMediaType(t *testing.T) {
 
 func TestMethodAndNotFound(t *testing.T) {
 	svc, tax := newTestSuite(t)
-	mux := New(svc, tax)
+	mux := New(svc, tax, nil)
 
 	w := exec(mux, "POST", "/api/taxonomy", nil)
 	if w.Code != 405 || codeOf(t, w) != "method_not_allowed" {
@@ -255,7 +255,7 @@ func TestMethodAndNotFound(t *testing.T) {
 
 func TestGapAndOverrides(t *testing.T) {
 	svc, tax := newTestSuite(t)
-	mux := New(svc, tax)
+	mux := New(svc, tax, nil)
 
 	w := exec(mux, "GET", "/api/gap", nil)
 	b := bodyOf(t, w)
@@ -305,7 +305,7 @@ func TestGapAndOverrides(t *testing.T) {
 
 func TestGapNoGoalAfterClearingGoal(t *testing.T) {
 	svc, tax := newTestSuite(t)
-	mux := New(svc, tax)
+	mux := New(svc, tax, nil)
 
 	// Set a goal with an override added.
 	exec(mux, "PUT", "/api/profile", map[string]any{
@@ -340,7 +340,7 @@ func TestGapNoGoalAfterClearingGoal(t *testing.T) {
 
 func TestTrailingJSONRejected(t *testing.T) {
 	svc, tax := newTestSuite(t)
-	mux := New(svc, tax)
+	mux := New(svc, tax, nil)
 
 	cases := []string{
 		`{"skills":[],"goal":null}]`,
@@ -361,7 +361,7 @@ func TestTrailingJSONRejected(t *testing.T) {
 
 func TestTrailingWhitespaceAccepted(t *testing.T) {
 	svc, tax := newTestSuite(t)
-	mux := New(svc, tax)
+	mux := New(svc, tax, nil)
 
 	r, _ := http.NewRequest("PUT", "/api/profile", strings.NewReader(`{"skills":[],"goal":null}   `))
 	r.Header.Set("Content-Type", "application/json")
@@ -374,7 +374,7 @@ func TestTrailingWhitespaceAccepted(t *testing.T) {
 
 func TestNonObjectBodyRejected(t *testing.T) {
 	svc, tax := newTestSuite(t)
-	mux := New(svc, tax)
+	mux := New(svc, tax, nil)
 
 	// Non-object JSON bodies must be rejected with 400 invalid_json.
 	cases := []struct {
@@ -402,7 +402,7 @@ func TestNonObjectBodyRejected(t *testing.T) {
 
 func TestBodyLimitBoundary(t *testing.T) {
 	svc, tax := newTestSuite(t)
-	mux := New(svc, tax)
+	mux := New(svc, tax, nil)
 
 	// A body larger than 1 MiB must fail with 413 request_too_large.
 	over := make([]byte, maxBodyBytes+10)
@@ -427,7 +427,7 @@ func TestBodyLimitBoundary(t *testing.T) {
 
 func TestStaticIndex(t *testing.T) {
 	svc, tax := newTestSuite(t)
-	mux := New(svc, tax)
+	mux := New(svc, tax, nil)
 	w := exec(mux, "GET", "/", nil)
 	if w.Code != 200 {
 		t.Fatalf("expected 200, got %d", w.Code)
@@ -457,7 +457,7 @@ func setSpecProfile(t *testing.T, mux *http.ServeMux) {
 
 func TestPathGetNoGoal(t *testing.T) {
 	svc, tax := newTestSuite(t)
-	mux := New(svc, tax)
+	mux := New(svc, tax, nil)
 	w := exec(mux, "GET", "/api/path", nil)
 	if w.Code != 200 {
 		t.Fatalf("expected 200, got %d %s", w.Code, w.Body.String())
@@ -477,7 +477,7 @@ func TestPathGetNoGoal(t *testing.T) {
 
 func TestPathGetSpecExample(t *testing.T) {
 	svc, tax := newTestSuite(t)
-	mux := New(svc, tax)
+	mux := New(svc, tax, nil)
 	setSpecProfile(t, mux)
 
 	w := exec(mux, "GET", "/api/path", nil)
@@ -521,7 +521,7 @@ func TestPathGetSpecExample(t *testing.T) {
 
 func TestPathGetComplete(t *testing.T) {
 	svc, tax := newTestSuite(t)
-	mux := New(svc, tax)
+	mux := New(svc, tax, nil)
 	setSpecProfile(t, mux)
 
 	// Complete Node.js(33) then Next.js(113).
@@ -554,7 +554,7 @@ func TestPathGetComplete(t *testing.T) {
 
 func TestPathStepPut(t *testing.T) {
 	svc, tax := newTestSuite(t)
-	mux := New(svc, tax)
+	mux := New(svc, tax, nil)
 	setSpecProfile(t, mux)
 
 	// Complete 33 with a trimmed note.
@@ -580,7 +580,7 @@ func TestPathStepPut(t *testing.T) {
 
 func TestPathStepValidation(t *testing.T) {
 	svc, tax := newTestSuite(t)
-	mux := New(svc, tax)
+	mux := New(svc, tax, nil)
 	setSpecProfile(t, mux)
 
 	cases := []struct {
@@ -606,7 +606,7 @@ func TestPathStepValidation(t *testing.T) {
 
 func TestPathStepNoGoal(t *testing.T) {
 	svc, tax := newTestSuite(t)
-	mux := New(svc, tax)
+	mux := New(svc, tax, nil)
 	w := exec(mux, "PUT", "/api/path/steps/33", map[string]any{"completed": true})
 	if w.Code != 409 || codeOf(t, w) != "goal_required" {
 		t.Fatalf("expected 409 goal_required, got %d %s", w.Code, codeOf(t, w))
@@ -615,7 +615,7 @@ func TestPathStepNoGoal(t *testing.T) {
 
 func TestPathStepBadID(t *testing.T) {
 	svc, tax := newTestSuite(t)
-	mux := New(svc, tax)
+	mux := New(svc, tax, nil)
 	setSpecProfile(t, mux)
 	w := exec(mux, "PUT", "/api/path/steps/abc", map[string]any{"completed": true})
 	if w.Code != 400 || codeOf(t, w) != "invalid_skill_id" {
@@ -625,7 +625,7 @@ func TestPathStepBadID(t *testing.T) {
 
 func TestPathStepNonObjectAndTrailing(t *testing.T) {
 	svc, tax := newTestSuite(t)
-	mux := New(svc, tax)
+	mux := New(svc, tax, nil)
 	setSpecProfile(t, mux)
 
 	// Non-object bodies.
@@ -651,7 +651,7 @@ func TestPathStepNonObjectAndTrailing(t *testing.T) {
 
 func TestPathMethodNotAllowed(t *testing.T) {
 	svc, tax := newTestSuite(t)
-	mux := New(svc, tax)
+	mux := New(svc, tax, nil)
 	w := exec(mux, "POST", "/api/path", nil)
 	if w.Code != 405 || codeOf(t, w) != "method_not_allowed" {
 		t.Fatalf("expected 405, got %d %s", w.Code, codeOf(t, w))

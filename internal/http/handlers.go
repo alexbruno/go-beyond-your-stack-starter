@@ -6,14 +6,16 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/alexbruno/go-beyond-your-stack-starter/internal/agent"
 	"github.com/alexbruno/go-beyond-your-stack-starter/internal/domain"
 	"github.com/alexbruno/go-beyond-your-stack-starter/internal/service"
 )
 
 // handlers holds the dependencies for HTTP handlers.
 type handlers struct {
-	svc *service.Service
-	tax *domain.Taxonomy
+	svc      *service.Service
+	tax      *domain.Taxonomy
+	agentSvc *agent.Service
 }
 
 type taxonomyResponse struct {

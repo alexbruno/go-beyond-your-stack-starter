@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/alexbruno/go-beyond-your-stack-starter/internal/agent"
 	"github.com/alexbruno/go-beyond-your-stack-starter/internal/domain"
 	"github.com/alexbruno/go-beyond-your-stack-starter/internal/service"
 )
@@ -21,8 +22,8 @@ const (
 )
 
 // New builds the mux with all routes and middleware.
-func New(svc *service.Service, tax *domain.Taxonomy) *http.ServeMux {
-	h := &handlers{svc: svc, tax: tax}
+func New(svc *service.Service, tax *domain.Taxonomy, agentSvc *agent.Service) *http.ServeMux {
+	h := &handlers{svc: svc, tax: tax, agentSvc: agentSvc}
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/api/taxonomy", withMiddleware(h.handleTaxonomy))
@@ -31,6 +32,14 @@ func New(svc *service.Service, tax *domain.Taxonomy) *http.ServeMux {
 	mux.HandleFunc("/api/gap/overrides", withMiddleware(h.handleGapOverrides))
 	mux.HandleFunc("/api/path", withMiddleware(h.handlePath))
 	mux.HandleFunc("/api/path/steps/", withMiddleware(h.handleStep))
+
+	// Agent (B3) routes.
+	mux.HandleFunc("/api/agent/status", withMiddleware(h.handleAgentStatus))
+	mux.HandleFunc("/api/agent/config", withMiddleware(h.handleAgentConfig))
+	mux.HandleFunc("/api/agent/plan", withMiddleware(h.handleAgentPlan))
+	mux.HandleFunc("/api/agent/suggest-skills", withMiddleware(h.handleAgentSuggest))
+	mux.HandleFunc("/api/agent/replan", withMiddleware(h.handleAgentReplan))
+
 	// Unknown API paths => coded 404.
 	mux.HandleFunc("/api/", withMiddleware(handleNotFoundAPI))
 
