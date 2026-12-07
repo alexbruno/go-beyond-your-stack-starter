@@ -113,7 +113,7 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Choice:** Option 1, confirmed by the Product Owner: `pendingPrerequisites` contains only active incomplete ancestors; missing out-of-path ancestors are exposed as `contextPrerequisites` (non-blocking); `nextStepID` treats an ancestor that is not an active step as satisfied.
 - **Why:** Keeps the 1:1 gap-to-step contract, avoids a dead end, and preserves the user's explicit manual choice, while target ancestors remain strict. Trade-off: a manual step can be recommended without its out-of-path prerequisites.
 - **Agent's role:** Architect surfaced the edge and options; the project author/PO chose option 1.
-- **Commits:** `d16d055` (first implementing code, carries `Decision: D8`).
+- **Commits:** `d16d055` (first implementing code, carries `Decision: D8`); `24f2f98` (worklog entry committed after the code because history must not be rewritten).
 - **Looking back:** TBD.
 
 ## Anything else

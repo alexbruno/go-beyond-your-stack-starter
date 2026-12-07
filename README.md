@@ -41,8 +41,8 @@ Once a goal is set, `GET /api/path` derives an ordered learning path from the
 effective gap: one step per missing skill, ordered by depth ascending
 (ancestors before descendants, then name, then ID) with each step's taxonomy
 path, role (`target`,
-`prerequisite`, `manual`), study focus (`foundation`/`build`), pending and
-owned prerequisites, and the next step to work on.
+`prerequisite`, `manual`), study focus (`foundation`/`build`), pending,
+context, and owned prerequisites, and the next step to work on.
 
 `PUT /api/path/steps/{skillId}` marks a step complete/incomplete with an
 optional trimmed note (<= 280 runes). Progress is persisted per skill in the
