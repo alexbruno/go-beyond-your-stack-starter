@@ -3,7 +3,7 @@ const taxonomy = [];      // list of {id, name, parentId}
 const byId = {};          // id -> skill
 const profile = { skills: [], goal: null, gapOverrides: { added: [], removed: [] } };
 const gap = { automatic: [], added: [], removed: [], effective: [] };
-const goalTargets = [];   // local target skill ids being edited
+let goalTargets = [];   // local target skill ids being edited
 
 const els = {
   status: document.getElementById("status"),
