@@ -38,8 +38,9 @@ Open `http://127.0.0.1:8080/` for the web UI, or call the JSON API directly
 ## Learning Path & Progress (B2)
 
 Once a goal is set, `GET /api/path` derives an ordered learning path from the
-effective gap: one step per missing skill, ordered depth-first (ancestors
-before descendants) with each step's taxonomy path, role (`target`,
+effective gap: one step per missing skill, ordered by depth ascending
+(ancestors before descendants, then name, then ID) with each step's taxonomy
+path, role (`target`,
 `prerequisite`, `manual`), study focus (`foundation`/`build`), pending and
 owned prerequisites, and the next step to work on.
 
