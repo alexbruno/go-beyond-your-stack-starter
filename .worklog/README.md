@@ -23,7 +23,7 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Choice:** Standard-library-first idiomatic Go layout documented in `AGENTS.md`, including home-stack context so agents explicitly explain Go idioms and trade-offs.
 - **Why:** Keeps the codebase idiomatic, minimal, and easy for reviewers to inspect and run. Trade-off: slightly more explicit HTTP plumbing compared to a full web framework.
 - **Agent's role:** Drafted and refined `AGENTS.md` together; I explicitly added my home stack (JS/TS/Node.js and frontend frameworks) so agents can bridge unfamiliar Go concepts accurately.
-- **Commits:** Linked via `Decision: D1` trailer.
+- **Commits:** `624ac6a` (linked via `Decision: D1` trailer).
 - **Looking back:** TBD.
 
 ### D2. Serve the web UI directly from Go using `embed.FS` (zero build step)
@@ -35,7 +35,19 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Choice:** Go backend serving both the JSON API and an embedded static web UI via `//go:embed`, requiring only Go to build and run.
 - **Why:** Enables single-command local startup (`go run`), avoids requiring a second toolchain (Node/npm) for reviewers, and keeps all domain logic in Go. Trade-off: less out-of-the-box component tooling than a full SPA framework.
 - **Agent's role:** Asked the agent to compare embedding a static UI in Go versus using my familiar frontend frameworks and to check hackathon rules on reusing public libraries. Agreed on the zero-build `embed.FS` approach.
-- **Commits:** Linked via `Decision: D2` trailer.
+- **Commits:** `624ac6a` (linked via `Decision: D2` trailer).
+- **Looking back:** TBD.
+
+### D3. Adopt public engineering workflow skills (`alexbruno/dev-skills`)
+
+- **When:** day 1
+- **Area:** agent setup, workflow
+- **Context:** Working in an unfamiliar stack (Go) under a short hackathon window requires disciplined planning, onboarding, incremental vertical slices, and verification without ad-hoc prompting.
+- **Options considered:** (1) Rely solely on `AGENTS.md` and ad-hoc prompts; (2) Install reusable public engineering skills (`alexbruno/dev-skills`) into `.agents/skills/` (tracked with `skills-lock.json`) to standardize workflows such as `unfamiliar-stack-onboarding`, `environment-preflight`, `incremental-implementation`, `verification-and-testing`, and `code-review`.
+- **Choice:** Installed the public `alexbruno/dev-skills` suite into `.agents/skills/` and committed it alongside `skills-lock.json`.
+- **Why:** Brings repeatable structure to unfamiliar-stack onboarding, vertical slicing, debugging, and verification while keeping the full agent setup transparent in the repository. Trade-off: adds agent configuration files to the repo, so we selectively apply only the skills relevant to each step.
+- **Agent's role:** Verified the installed skills against hackathon rules and privacy/hygiene checks (no secrets, emails, or local paths) before committing.
+- **Commits:** Linked via `Decision: D3` trailer.
 - **Looking back:** TBD.
 
 ## Anything else
