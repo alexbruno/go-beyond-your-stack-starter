@@ -308,40 +308,27 @@ async function loadAgentConfig() {
 
   // Populate providers and default model from metadata.
   els.agentProvider.innerHTML = "";
-  let defaultModel = "";
-  let richerModel = "";
-  let requiresBaseURL = false;
   for (const p of agentConfig.providers) {
     const opt = document.createElement("option");
     opt.value = p.id;
     opt.textContent = p.label + (p.requiresBaseUrl ? " (base URL required)" : "");
     els.agentProvider.appendChild(opt);
-    if (p.id === agentConfig.provider) {
-      defaultModel = p.defaultModel;
-      richerModel = p.richerModel;
-      requiresBaseURL = p.requiresBaseURL;
-    }
-    if (p.id === "custom") {
-      requiresBaseURL = requiresBaseURL || p.requiresBaseURL;
-    }
   }
   // Select current provider if configured, else gemini.
   els.agentProvider.value = agentConfig.provider || "gemini";
   updateProviderDefaults(els.agentProvider.value);
 
-  // Model prefill.
-  els.agentModel.value = agentConfig.model || defaultModel;
+  // Model prefill: keep the provider default set by updateProviderDefaults;
+  // only overwrite with the saved model when configured and non-empty.
+  if (agentConfig.model) {
+    els.agentModel.value = agentConfig.model;
+  }
   els.agentKeyHint.textContent = agentConfig.configured
     ? "Configured — leave blank to keep existing key"
     : "Required";
   els.agentAPIKey.value = ""; // never prefill
-  els.agentBaseURLGroup.classList.toggle("hidden", !requiresBaseURL);
   els.agentBaseURL.value = agentConfig.baseUrl || "";
   els.agentSimulate.checked = simulateFailure;
-}
-
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
 function updateProviderDefaults(providerId) {
@@ -405,6 +392,7 @@ async function clearAgentConfig() {
   els.agentAPIKey.value = "";
   els.agentKeyHint.textContent = "Required";
   showFeedback("success", "Agent config cleared");
+  await loadAgentConfig();
 }
 
 
@@ -864,12 +852,8 @@ function checkPlanOutdated() {
 
 els.agentProvider.addEventListener("change", () => { updateProviderDefaults(els.agentProvider.value); });
 els.agentRicherBtn.addEventListener("click", () => {
-  const richer = {
-    gemini: "gemini-4-neon",
-    anthropic: "claude-sonnet-5-5",
-    openai: "gpt-6.1-terra",
-    custom: "",
-  }[els.agentProvider.value] || "";
+  const meta = agentConfig.providers.find((p) => p.id === els.agentProvider.value);
+  const richer = meta ? meta.richerModel : "";
   if (richer) els.agentModel.value = richer;
 });
 els.agentSaveBtn.addEventListener("click", saveAgentConfig);

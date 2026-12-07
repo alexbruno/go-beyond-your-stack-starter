@@ -522,6 +522,24 @@ func TestFallbackSuggestionsTokenMatch(t *testing.T) {
 	}
 }
 
+// TestFallbackSuggestionsSumScores asserts multi-token names (e.g. "Next.js")
+// rank above single-token matches when scores are summed across tokens.
+func TestFallbackSuggestionsSumScores(t *testing.T) {
+	tax := mustTax(t)
+	prof := specProfile()
+	// JavaScript(7) is owned; Node.js(33) and Next.js(113) are not.
+	res := FallbackSuggestions(tax, prof, "role", "Next.js")
+	if res.FallbackReason != "" {
+		t.Fatalf("expected no reason, got %s", res.FallbackReason)
+	}
+	if len(res.Suggestions) == 0 {
+		t.Fatal("expected at least one suggestion")
+	}
+	if res.Suggestions[0].Skill.ID != 113 {
+		t.Fatalf("expected Next.js(113) first, got %v", res.Suggestions[0].Skill.ID)
+	}
+}
+
 func TestFallbackSuggestionsNoMatch(t *testing.T) {
 	tax := mustTax(t)
 	prof := specProfile()

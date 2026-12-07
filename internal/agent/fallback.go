@@ -188,17 +188,22 @@ func FallbackSuggestions(tax *domain.Taxonomy, profile domain.Profile, goalType 
 		if _, ok := owned[sk.ID]; ok {
 			continue // don't suggest skills the user already owns
 		}
-		bestScore := 0
+		// Sum scores across all tokens so multi-token names (e.g. "Next.js")
+		// rank above single-token matches. Keep the reason from the
+		// highest-scoring single token.
+		totalScore := 0
 		bestReason := ""
+		bestTokenScore := 0
 		for _, tok := range tokens {
 			score, reason := scoreSkill(tax, sk, tok)
-			if score > bestScore {
-				bestScore = score
+			totalScore += score
+			if score > bestTokenScore {
+				bestTokenScore = score
 				bestReason = reason
 			}
 		}
-		if bestScore > 0 {
-			scoredList = append(scoredList, scored{skill: sk, score: bestScore, reason: bestReason})
+		if totalScore > 0 {
+			scoredList = append(scoredList, scored{skill: sk, score: totalScore, reason: bestReason})
 		}
 	}
 
