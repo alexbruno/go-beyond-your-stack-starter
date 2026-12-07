@@ -80,6 +80,30 @@ Record of the key architectural and engineering decisions that shaped this solut
   rewritten; entries carry no trailer of their own).
 - **Looking back:** TBD.
 
+### D6. State schema v2 with skill-keyed progress history
+
+- **When:** day 2 (B2)
+- **Area:** architecture, persistence
+- **Context:** B2 needs per-step completion and notes that survive path recalculations. A skill can leave the active path (profile/goal/gap change) and later return; its completion must be restored. B1's state is v1 with no progress field.
+- **Options considered:** (1) Store progress only for active steps (lost on path change); (2) add a skill-keyed progress map and migrate the state envelope from v1 to v2; (3) a separate progress file.
+- **Choice:** `profile.progress` as `map[skillID]{completed, note}` in the same state file; envelope v2; loading v1 migrates with empty progress; saving always writes v2; entries are preserved across path recomputation and only removed on an explicit clear.
+- **Why:** Preserves completion and notes across adaptation and restart, keeps one runtime data file, and stays backward-compatible with B1 state. Trade-off: harmless stale entries for skills that never return.
+- **Agent's role:** Architect defined the v1→v2 migration and progress contract; implementation stays with the Developer.
+- **Commits:** `2d236b8` (first implementing code, carries `Decision: D6`).
+- **Looking back:** TBD.
+
+### D7. Learning path as a pure function of gap + taxonomy + progress
+
+- **When:** day 2 (B2)
+- **Area:** domain, architecture
+- **Context:** The path and "what comes next" must adapt deterministically when profile, goal, or gap changes, without a materialized path drifting from the effective gap. Prerequisite satisfaction and out-of-order completion need one rule.
+- **Options considered:** (1) Persist materialized path steps; (2) derive the path on every read from the effective gap, taxonomy, and progress; (3) hybrid.
+- **Choice:** Pure `BuildPath` in `internal/domain`: one step per effective-gap skill; order by depth asc, name asc, ID asc (topological for the taxonomy forest); role target > manual > prerequisite; next step = first incomplete step with all ancestors owned, completed, or explicitly removed (removal waives the prerequisite); progress counts active steps only; the adaptation summary is a UI diff of the previous vs new path.
+- **Why:** One source of truth, deterministic and unit-testable, with no path drift. Trade-off: recompute per request and a small UI-side diff. Assumption A1 (removed ancestor waived) was confirmed by the Product Owner on 2026-12-07.
+- **Agent's role:** Architect translated the B2 brief into the normative algorithm; implementation stays with the Developer.
+- **Commits:** `d278f12` (first implementing code, carries `Decision: D7`).
+- **Looking back:** TBD.
+
 ## Anything else
 
 - Starter files (`README.md`, `skills.json`, `STACK_TIERS.md`, `.worklog/README.md`) were imported from the hackathon starter repo alongside `AGENTS.md` and `data/.gitignore` for local-only runtime config.
