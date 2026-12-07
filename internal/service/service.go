@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/alexbruno/go-beyond-your-stack-starter/internal/domain"
@@ -43,6 +44,14 @@ func (s *Service) Profile() (domain.Profile, error) {
 // SaveProfile replaces skills and goal, preserving gap overrides except that
 // each target ID is removed from Removed (latest intent).
 func (s *Service) SaveProfile(skills []domain.ProfileSkill, goal *domain.Goal) (domain.Profile, error) {
+	// Trim whitespace before validation and storage (SPEC §9).
+	for i := range skills {
+		skills[i].Note = strings.TrimSpace(skills[i].Note)
+	}
+	if goal != nil {
+		goal.Description = strings.TrimSpace(goal.Description)
+	}
+
 	profile := domain.Profile{
 		Skills: skills,
 		Goal:   goal,
@@ -58,7 +67,7 @@ func (s *Service) SaveProfile(skills []domain.ProfileSkill, goal *domain.Goal) (
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	// Preserve existing overrides, clearing each target from Removed.
+	// Preserve existing overrides, clearing each target from Removed (latest intent).
 	removed := make([]int, 0, len(s.profile.GapOverrides.Removed))
 	removedSet := make(map[int]struct{})
 	if goal != nil {
@@ -71,7 +80,18 @@ func (s *Service) SaveProfile(skills []domain.ProfileSkill, goal *domain.Goal) (
 			removed = append(removed, id)
 		}
 	}
-	added := append([]int{}, s.profile.GapOverrides.Added...)
+
+	// Keep added disjoint from profile skills (invariant 4: added ∩ skills = ∅).
+	newSkills := make(map[int]struct{}, len(skills))
+	for _, sk := range skills {
+		newSkills[sk.SkillID] = struct{}{}
+	}
+	added := make([]int, 0, len(s.profile.GapOverrides.Added))
+	for _, id := range s.profile.GapOverrides.Added {
+		if _, owned := newSkills[id]; !owned {
+			added = append(added, id)
+		}
+	}
 
 	profile.GapOverrides = domain.GapOverrides{Added: added, Removed: removed}
 
