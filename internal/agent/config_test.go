@@ -1,0 +1,286 @@
+package agent
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestDefaultModels(t *testing.T) {
+	models := DefaultModels()
+	if len(models) != 4 {
+		t.Fatalf("expected 4 providers, got %d", len(models))
+	}
+	byID := map[string]ProviderInfo{}
+	for _, m := range models {
+		byID[string(m.ID)] = m
+	}
+	if byID["gemini"].DefaultModel != "gemini-4-hydrogen" || byID["gemini"].RicherModel != "gemini-4-neon" {
+		t.Fatalf("unexpected gemini models: %+v", byID["gemini"])
+	}
+	if byID["anthropic"].DefaultModel != "claude-haiku-5-5" || byID["anthropic"].RicherModel != "claude-sonnet-5-5" {
+		t.Fatalf("unexpected anthropic models: %+v", byID["anthropic"])
+	}
+	if byID["openai"].DefaultModel != "gpt-6-luna" || byID["openai"].RicherModel != "gpt-6.1-terra" {
+		t.Fatalf("unexpected openai models: %+v", byID["openai"])
+	}
+	if !byID["custom"].RequiresBaseURL {
+		t.Fatal("custom should require base URL")
+	}
+	if byID["custom"].DefaultModel != "" {
+		t.Fatal("custom default model should be empty")
+	}
+}
+
+func TestProviderMetadata(t *testing.T) {
+	if ProviderMetadata(ProviderGemini) == nil {
+		t.Fatal("expected gemini metadata")
+	}
+	if ProviderMetadata(ProviderID("nope")) != nil {
+		t.Fatal("expected nil for unknown provider")
+	}
+}
+
+func TestValidateConfig(t *testing.T) {
+	cases := []struct {
+		name         string
+		cfg          Config
+		existingProv ProviderID
+		existingKey  string
+		wantCode     string
+		wantModel    string
+		wantKey      string
+		wantErr      bool
+	}{
+		{
+			name:      "gemini valid, model defaults",
+			cfg:       Config{Provider: ProviderGemini, APIKey: "sk-test", Model: ""},
+			wantModel: "gemini-4-hydrogen",
+			wantKey:   "sk-test",
+		},
+		{
+			name:      "custom valid with base url",
+			cfg:       Config{Provider: ProviderCustom, APIKey: "sk", Model: "my-model", BaseURL: "https://example.com"},
+			wantModel: "my-model",
+			wantKey:   "sk",
+		},
+		{
+			name:     "custom missing model",
+			cfg:      Config{Provider: ProviderCustom, APIKey: "sk", BaseURL: "https://example.com"},
+			wantErr:  true,
+			wantCode: "invalid_model",
+		},
+		{
+			name:     "custom missing base url",
+			cfg:      Config{Provider: ProviderCustom, APIKey: "sk", Model: "m"},
+			wantErr:  true,
+			wantCode: "invalid_base_url",
+		},
+		{
+			name:     "custom base url with userinfo",
+			cfg:      Config{Provider: ProviderCustom, APIKey: "sk", Model: "m", BaseURL: "https://user:pass@example.com"},
+			wantErr:  true,
+			wantCode: "invalid_base_url",
+		},
+		{
+			name:     "custom base url with query",
+			cfg:      Config{Provider: ProviderCustom, APIKey: "sk", Model: "m", BaseURL: "https://example.com?x=1"},
+			wantErr:  true,
+			wantCode: "invalid_base_url",
+		},
+		{
+			name:     "custom base url with fragment",
+			cfg:      Config{Provider: ProviderCustom, APIKey: "sk", Model: "m", BaseURL: "https://example.com#frag"},
+			wantErr:  true,
+			wantCode: "invalid_base_url",
+		},
+		{
+			name:     "built-in rejects base url",
+			cfg:      Config{Provider: ProviderGemini, APIKey: "sk", Model: "", BaseURL: "https://example.com"},
+			wantErr:  true,
+			wantCode: "invalid_base_url",
+		},
+		{
+			name:         "missing api key, no existing",
+			cfg:          Config{Provider: ProviderGemini, APIKey: "", Model: ""},
+			existingProv: ProviderGemini,
+			wantErr:      true,
+			wantCode:     "missing_api_key",
+		},
+		{
+			name:         "empty api key keeps existing, same provider",
+			cfg:          Config{Provider: ProviderGemini, APIKey: "", Model: ""},
+			existingProv: ProviderGemini,
+			existingKey:  "existing-key",
+			wantModel:    "gemini-4-hydrogen",
+			wantKey:      "existing-key",
+		},
+		{
+			name:         "empty api key, different provider",
+			cfg:          Config{Provider: ProviderOpenAI, APIKey: "", Model: ""},
+			existingProv: ProviderGemini,
+			existingKey:  "gemini-key",
+			wantErr:      true,
+			wantCode:     "missing_api_key",
+		},
+		{
+			name:     "invalid provider",
+			cfg:      Config{Provider: ProviderID("nope"), APIKey: "sk", Model: "m"},
+			wantErr:  true,
+			wantCode: "invalid_provider",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := ValidateConfig(tc.cfg, tc.existingProv, tc.existingKey)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("expected error %s, got nil", tc.wantCode)
+				}
+				var ve ValidationError
+				if ok := AsValidationErrorFunc(err, &ve); !ok || ve.Code != tc.wantCode {
+					t.Fatalf("expected code %s, got %v", tc.wantCode, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			// model default applied for built-ins
+			model := strings.TrimSpace(tc.cfg.Model)
+			if model == "" && tc.cfg.Provider != ProviderCustom {
+				model = defaultModelFor(tc.cfg.Provider)
+			}
+			if model != tc.wantModel {
+				t.Fatalf("expected model %q, got %q", tc.wantModel, model)
+			}
+			key := strings.TrimSpace(tc.cfg.APIKey)
+			if key == "" {
+				key = tc.existingKey
+			}
+			if key != tc.wantKey {
+				t.Fatalf("expected key %q, got %q", tc.wantKey, key)
+			}
+		})
+	}
+}
+
+func TestNormalizeBaseURL(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+		err  bool
+	}{
+		{"https://example.com/", "https://example.com", false},
+		{"https://example.com", "https://example.com", false},
+		{"http://localhost:8080/", "http://localhost:8080", false},
+		{"https://example.com/chat/completions", "", true}, // path not allowed for base URL
+		{"https://user@example.com", "", true},
+		{"ftp://example.com", "", true},
+		{"not-a-url", "", true},
+		{"", "", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.in, func(t *testing.T) {
+			got, err := NormalizeBaseURL(tc.in)
+			if tc.err {
+				if err == nil {
+					t.Fatalf("expected error, got %q", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got != tc.want {
+				t.Fatalf("expected %q, got %q", tc.want, got)
+			}
+		})
+	}
+}
+
+// AsValidationErrorFunc mirrors domain.AsValidationError but takes a pointer
+// so we can reuse it in this package's tests without importing domain.
+func AsValidationErrorFunc(err error, ve *ValidationError) bool {
+	if err == nil {
+		return false
+	}
+	if e, ok := err.(ValidationError); ok {
+		*ve = e
+		return true
+	}
+	return false
+}
+
+func TestFileConfigStoreRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "agent.json")
+	store := NewFileConfigStore(path)
+
+	// missing => not configured
+	cfg, configured, err := store.Load()
+	if err != nil || configured {
+		t.Fatalf("expected not configured, got cfg=%v configured=%v err=%v", cfg, configured, err)
+	}
+
+	// save
+	cfg = Config{Version: configFileVersion, Provider: ProviderGemini, APIKey: "sentinel-key", Model: "gemini-4-hydrogen"}
+	if err := store.Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	// file mode 0600
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Mode().Perm() != 0600 {
+		t.Fatalf("expected 0600, got %o", fi.Mode().Perm())
+	}
+
+	// load back
+	loaded, configured, err := store.Load()
+	if err != nil || !configured {
+		t.Fatalf("expected configured, got configured=%v err=%v", configured, err)
+	}
+	if loaded.APIKey != "sentinel-key" || loaded.Provider != ProviderGemini || loaded.Model != "gemini-4-hydrogen" {
+		t.Fatalf("unexpected loaded config: %+v", loaded)
+	}
+
+	// clear
+	if err := store.Clear(); err != nil {
+		t.Fatal(err)
+	}
+	cfg, configured, _ = store.Load()
+	if configured {
+		t.Fatal("expected not configured after clear")
+	}
+}
+
+func TestFileConfigStoreCorrupt(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "agent.json")
+	store := NewFileConfigStore(path)
+
+	if err := os.WriteFile(path, []byte("{not valid json"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, configured, err := store.Load()
+	if err != nil {
+		t.Fatalf("corrupt config should not error, got %v", err)
+	}
+	if configured {
+		t.Fatal("corrupt config should be not configured")
+	}
+
+	// unknown version
+	if err := os.WriteFile(path, []byte(`{"version":99,"config":{}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, configured, err = store.Load()
+	if err != nil || configured {
+		t.Fatalf("unknown version should be not configured, got configured=%v err=%v", configured, err)
+	}
+}
