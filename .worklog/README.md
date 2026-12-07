@@ -89,7 +89,7 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Choice:** `profile.progress` as `map[skillID]{completed, note}` in the same state file; envelope v2; loading v1 migrates with empty progress; saving always writes v2; entries are preserved across path recomputation and only removed on an explicit clear.
 - **Why:** Preserves completion and notes across adaptation and restart, keeps one runtime data file, and stays backward-compatible with B1 state. Trade-off: harmless stale entries for skills that never return.
 - **Agent's role:** Architect defined the v1→v2 migration and progress contract; implementation stays with the Developer.
-- **Commits:** `2d236b8` (first implementing code, carries `Decision: D6`).
+- **Commits:** `2d236b8` (first implementing code, carries `Decision: D6`); `005b9c6` (worklog entry committed after the code because history must not be rewritten).
 - **Looking back:** TBD.
 
 ### D7. Learning path as a pure function of gap + taxonomy + progress
@@ -98,10 +98,22 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Area:** domain, architecture
 - **Context:** The path and "what comes next" must adapt deterministically when profile, goal, or gap changes, without a materialized path drifting from the effective gap. Prerequisite satisfaction and out-of-order completion need one rule.
 - **Options considered:** (1) Persist materialized path steps; (2) derive the path on every read from the effective gap, taxonomy, and progress; (3) hybrid.
-- **Choice:** Pure `BuildPath` in `internal/domain`: one step per effective-gap skill; order by depth asc, name asc, ID asc (topological for the taxonomy forest); role target > manual > prerequisite; next step = first incomplete step with all ancestors owned, completed, or explicitly removed (removal waives the prerequisite); progress counts active steps only; the adaptation summary is a UI diff of the previous vs new path.
-- **Why:** One source of truth, deterministic and unit-testable, with no path drift. Trade-off: recompute per request and a small UI-side diff. Assumption A1 (removed ancestor waived) was confirmed by the Product Owner on 2026-12-07.
+- **Choice:** Pure `BuildPath` in `internal/domain`: one step per effective-gap skill; order by depth asc, name asc, ID asc (topological for the taxonomy forest); role target > manual > prerequisite; next step = first incomplete step with all ancestors owned, completed, or explicitly removed (A1); out-of-path context is defined in D8; progress counts active steps only; the adaptation summary is a UI diff of the previous vs new path.
+- **Why:** One source of truth, deterministic and unit-testable, with no path drift. Trade-off: recompute per request and a small UI-side diff. Assumption A1 (removed ancestor waived) was confirmed by the Product Owner on 2026-12-07; A6 is recorded in D8.
 - **Agent's role:** Architect translated the B2 brief into the normative algorithm; implementation stays with the Developer.
-- **Commits:** `d278f12` (first implementing code, carries `Decision: D7`).
+- **Commits:** `d278f12` (first implementing code, carries `Decision: D7`); `005b9c6` (worklog entry committed after the code because history must not be rewritten).
+- **Looking back:** TBD.
+
+### D8. Out-of-path ancestors are non-blocking context
+
+- **When:** day 2 (B2, review round 1)
+- **Area:** domain, product behavior
+- **Context:** B1 adds only target ancestors to the effective gap. A manually added skill can therefore have ancestors outside the active path (e.g. manual `Next.js` while `JavaScript`/`Node.js` are not in the gap). Treating those ancestors as blocking left the path with `nextStepId:null` and unactionable pending prerequisites.
+- **Options considered:** (1) Treat out-of-path ancestors as non-blocking context; (2) keep strict blocking and add a UI action to add them to the gap; (3) auto-include ancestors in the path.
+- **Choice:** Option 1, confirmed by the Product Owner: `pendingPrerequisites` contains only active incomplete ancestors; missing out-of-path ancestors are exposed as `contextPrerequisites` (non-blocking); `nextStepID` treats an ancestor that is not an active step as satisfied.
+- **Why:** Keeps the 1:1 gap-to-step contract, avoids a dead end, and preserves the user's explicit manual choice, while target ancestors remain strict. Trade-off: a manual step can be recommended without its out-of-path prerequisites.
+- **Agent's role:** Architect surfaced the edge and options; the project author/PO chose option 1.
+- **Commits:** `d16d055` (first implementing code, carries `Decision: D8`).
 - **Looking back:** TBD.
 
 ## Anything else
