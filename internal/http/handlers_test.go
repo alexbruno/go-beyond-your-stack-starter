@@ -371,6 +371,34 @@ func TestTrailingWhitespaceAccepted(t *testing.T) {
 	}
 }
 
+func TestNonObjectBodyRejected(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax)
+
+	// Non-object JSON bodies must be rejected with 400 invalid_json.
+	cases := []struct {
+		path string
+		body string
+	}{
+		{path: "/api/profile", body: `null`},
+		{path: "/api/profile", body: `[]`},
+		{path: "/api/profile", body: `"x"`},
+		{path: "/api/profile", body: `123`},
+		{path: "/api/profile", body: `true`},
+		{path: "/api/gap/overrides", body: `null`},
+		{path: "/api/gap/overrides", body: `[]`},
+	}
+	for _, tc := range cases {
+		r, _ := http.NewRequest("PUT", tc.path, strings.NewReader(tc.body))
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != 400 || codeOf(t, w) != "invalid_json" {
+			t.Fatalf("PUT %s body %q: expected 400 invalid_json, got %d %s", tc.path, tc.body, w.Code, w.Body.String())
+		}
+	}
+}
+
 func TestBodyLimitBoundary(t *testing.T) {
 	svc, tax := newTestSuite(t)
 	mux := New(svc, tax)

@@ -136,7 +136,13 @@ func SignalContext() (context.Context, context.CancelFunc) {
 // MustReadJSON decodes a JSON body, rejecting unknown fields and trailing data.
 // After decoding the target value, a second Decode into an empty struct must
 // return io.EOF; anything else means trailing bytes (e.g. "]", "}", garbage).
+// All request bodies are JSON objects per SPEC §9, so a body that does not
+// start with "{" (e.g. null, [], "x", 123) is rejected as invalid_json.
 func MustReadJSON(data []byte, v any) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return io.ErrUnexpectedEOF
+	}
 	dec := json.NewDecoder(io.NopCloser(bytes.NewReader(data)))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&v); err != nil {
