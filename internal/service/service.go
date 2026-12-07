@@ -1,0 +1,163 @@
+package service
+
+import (
+	"fmt"
+	"sync"
+
+	"github.com/alexbruno/go-beyond-your-stack-starter/internal/domain"
+)
+
+// GapView is the service-level gap payload, resolving override IDs to skills.
+type GapView struct {
+	Automatic []domain.Skill `json:"automatic"`
+	Added     []domain.Skill `json:"added"`
+	Removed   []domain.Skill `json:"removed"`
+	Effective []domain.Skill `json:"effective"`
+}
+
+// Service holds the in-memory profile guarded by a mutex and persists it via
+// a Store. It is the single owner of the state file.
+type Service struct {
+	mu      sync.RWMutex
+	store   Store
+	tax     *domain.Taxonomy
+	profile domain.Profile
+}
+
+// NewService loads the profile once from store.
+func NewService(store Store, tax *domain.Taxonomy) (*Service, error) {
+	profile, err := store.Load()
+	if err != nil {
+		return nil, fmt.Errorf("load state: %w", err)
+	}
+	return &Service{store: store, tax: tax, profile: profile}, nil
+}
+
+// Profile returns a deep copy of the current profile.
+func (s *Service) Profile() (domain.Profile, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return cloneProfile(s.profile), nil
+}
+
+// SaveProfile replaces skills and goal, preserving gap overrides except that
+// each target ID is removed from Removed (latest intent).
+func (s *Service) SaveProfile(skills []domain.ProfileSkill, goal *domain.Goal) (domain.Profile, error) {
+	profile := domain.Profile{
+		Skills: skills,
+		Goal:   goal,
+		GapOverrides: domain.GapOverrides{
+			Added:   []int{},
+			Removed: []int{},
+		},
+	}
+	if err := domain.ValidateProfile(profile, s.tax); err != nil {
+		return domain.Profile{}, err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	// Preserve existing overrides, clearing each target from Removed.
+	removed := make([]int, 0, len(s.profile.GapOverrides.Removed))
+	removedSet := make(map[int]struct{})
+	if goal != nil {
+		for _, id := range goal.TargetSkills {
+			removedSet[id] = struct{}{}
+		}
+	}
+	for _, id := range s.profile.GapOverrides.Removed {
+		if _, ok := removedSet[id]; !ok {
+			removed = append(removed, id)
+		}
+	}
+	added := append([]int{}, s.profile.GapOverrides.Added...)
+
+	profile.GapOverrides = domain.GapOverrides{Added: added, Removed: removed}
+
+	if err := s.store.Save(profile); err != nil {
+		return domain.Profile{}, fmt.Errorf("save profile: %w", err)
+	}
+	s.profile = cloneProfile(profile)
+	return cloneProfile(profile), nil
+}
+
+// Gap recomputes and returns the automatic/effective gap views.
+func (s *Service) Gap() (GapView, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	profileSkills := make(map[int]struct{}, len(s.profile.Skills))
+	for _, sk := range s.profile.Skills {
+		profileSkills[sk.SkillID] = struct{}{}
+	}
+
+	var targetSkills []int
+	if s.profile.Goal != nil {
+		targetSkills = append([]int{}, s.profile.Goal.TargetSkills...)
+	}
+
+	auto, addedRes, removedRes, effective := domain.Gap(s.tax, targetSkills,
+		s.profile.GapOverrides.Added, s.profile.GapOverrides.Removed, profileSkills)
+
+	return GapView{
+		Automatic: toSkills(auto),
+		Added:     toSkills(addedRes),
+		Removed:   toSkills(removedRes),
+		Effective: toSkills(effective),
+	}, nil
+}
+
+// SetOverrides replaces both override sets, validates, normalizes (removal
+// wins), persists and returns the resulting gap view.
+func (s *Service) SetOverrides(added, removed []int) (GapView, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	profileSkills := make(map[int]struct{}, len(s.profile.Skills))
+	for _, sk := range s.profile.Skills {
+		profileSkills[sk.SkillID] = struct{}{}
+	}
+
+	if err := domain.ValidateOverrides(added, removed, profileSkills, s.profile.Goal, s.tax); err != nil {
+		return GapView{}, err
+	}
+
+	addedNorm, removedNorm := domain.NormalizeOverrides(added, removed)
+
+	profile := cloneProfile(s.profile)
+	profile.GapOverrides = domain.GapOverrides{Added: addedNorm, Removed: removedNorm}
+	if err := s.store.Save(profile); err != nil {
+		return GapView{}, fmt.Errorf("save overrides: %w", err)
+	}
+	s.profile = profile
+
+	return s.gapLocked()
+}
+
+func (s *Service) gapLocked() (GapView, error) {
+	profileSkills := make(map[int]struct{}, len(s.profile.Skills))
+	for _, sk := range s.profile.Skills {
+		profileSkills[sk.SkillID] = struct{}{}
+	}
+	var targetSkills []int
+	if s.profile.Goal != nil {
+		targetSkills = append([]int{}, s.profile.Goal.TargetSkills...)
+	}
+	auto, addedRes, removedRes, effective := domain.Gap(s.tax, targetSkills,
+		s.profile.GapOverrides.Added, s.profile.GapOverrides.Removed, profileSkills)
+	return GapView{
+		Automatic: toSkills(auto),
+		Added:     toSkills(addedRes),
+		Removed:   toSkills(removedRes),
+		Effective: toSkills(effective),
+	}, nil
+}
+
+func toSkills(src []*domain.Skill) []domain.Skill {
+	out := make([]domain.Skill, len(src))
+	for i, s := range src {
+		out[i] = *s
+	}
+	return out
+}
