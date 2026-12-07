@@ -47,6 +47,7 @@ type PathStep struct {
 	Note                 string              `json:"note"`
 	StudyFocus           StudyFocus          `json:"studyFocus"`
 	PendingPrerequisites []Skill             `json:"pendingPrerequisites"`
+	ContextPrerequisites []Skill             `json:"contextPrerequisites"`
 	OwnedPrerequisites   []OwnedPrerequisite `json:"ownedPrerequisites"`
 }
 
@@ -98,10 +99,13 @@ func BuildPath(tax *Taxonomy, gap []*Skill, goal *Goal, overrides GapOverrides,
 
 	// Depth cache for ordering.
 	depth := make(map[int]int, len(gap))
+	// Active step IDs: ancestors not in this set are out-of-path context (A6/D8).
+	activeSet := make(map[int]struct{}, len(gap))
 	for _, s := range gap {
 		if d, ok := tax.Depth(s.ID); ok {
 			depth[s.ID] = d
 		}
+		activeSet[s.ID] = struct{}{}
 	}
 
 	// Build one step per gap skill.
@@ -127,22 +131,27 @@ func BuildPath(tax *Taxonomy, gap []*Skill, goal *Goal, overrides GapOverrides,
 			step.Note = prog.Note
 		}
 
-		// Ancestor context.
+		// Ancestor context (SPEC §8.3 / D8 / A6).
 		ancestors, _ := tax.Ancestors(s.ID)
 		owned := []OwnedPrerequisite{}
 		pending := []Skill{}
+		context := []Skill{}
 		for _, a := range ancestors {
 			if prof, ownedSkill := profile[a.ID]; ownedSkill {
 				owned = append(owned, OwnedPrerequisite{Skill: *a, Level: prof.Level})
 				continue
 			}
 			if prog, done := progress[a.ID]; done && prog.Completed {
-				continue // completed ancestor is satisfied, not pending
+				continue // completed ancestor is satisfied
 			}
 			if _, waived := removedSet[a.ID]; waived {
 				continue // removed ancestor is waived (A1)
 			}
-			pending = append(pending, *a)
+			if _, active := activeSet[a.ID]; active {
+				pending = append(pending, *a) // blocking ancestor within the path
+			} else {
+				context = append(context, *a) // non-blocking out-of-path context (A6/D8)
+			}
 		}
 		// Sort prerequisite context deterministically (depth, name, ID).
 		sort.Slice(owned, func(i, j int) bool {
@@ -151,13 +160,17 @@ func BuildPath(tax *Taxonomy, gap []*Skill, goal *Goal, overrides GapOverrides,
 		sort.Slice(pending, func(i, j int) bool {
 			return lessSkill(pending[i], pending[j], tax)
 		})
+		sort.Slice(context, func(i, j int) bool {
+			return lessSkill(context[i], context[j], tax)
+		})
 		step.OwnedPrerequisites = owned
 		step.PendingPrerequisites = pending
+		step.ContextPrerequisites = context
 
-		// Study focus: foundation if a pending prerequisite exists or an owned
-		// prerequisite is at Beginner, else build.
+		// Study focus: foundation if a pending or context prerequisite exists,
+		// or an owned prerequisite is at Beginner, else build.
 		focus := FocusBuild
-		if len(pending) > 0 {
+		if len(pending) > 0 || len(context) > 0 {
 			focus = FocusFoundation
 		} else {
 			for _, o := range owned {
@@ -205,7 +218,7 @@ func BuildPath(tax *Taxonomy, gap []*Skill, goal *Goal, overrides GapOverrides,
 	}
 
 	// Next step: first incomplete step whose every ancestor is satisfied.
-	nextID := nextStepID(steps, tax, profile, progress, removedSet)
+	nextID := nextStepID(steps, tax, profile, progress, removedSet, activeSet)
 	view.NextStepID = nextID
 
 	// State.
@@ -221,9 +234,10 @@ func BuildPath(tax *Taxonomy, gap []*Skill, goal *Goal, overrides GapOverrides,
 	return view
 }
 
-// ancestorSatisfied reports whether an ancestor is satisfied per A1: owned in
-// the profile, marked completed, or explicitly removed from the gap.
-func ancestorSatisfied(ancestorID int, profile map[int]ProfileSkill, progress map[int]StepProgress, removedSet map[int]struct{}) bool {
+// ancestorSatisfied reports whether an ancestor is satisfied per A1/A6: owned
+// in the profile, marked completed, explicitly removed from the gap, or not an
+// active path step (out-of-path context).
+func ancestorSatisfied(ancestorID int, profile map[int]ProfileSkill, progress map[int]StepProgress, removedSet map[int]struct{}, activeSet map[int]struct{}) bool {
 	if _, owned := profile[ancestorID]; owned {
 		return true
 	}
@@ -232,6 +246,9 @@ func ancestorSatisfied(ancestorID int, profile map[int]ProfileSkill, progress ma
 	}
 	if _, waived := removedSet[ancestorID]; waived {
 		return true
+	}
+	if _, active := activeSet[ancestorID]; !active {
+		return true // out-of-path context is not a blocker (A6/D8)
 	}
 	return false
 }
@@ -272,8 +289,9 @@ func lessOwned(a, b OwnedPrerequisite, tax *Taxonomy) bool {
 }
 
 // nextStepID returns the id of the first incomplete step whose every ancestor
-// is satisfied (owned, completed, or explicitly removed/waived), or nil.
-func nextStepID(steps []PathStep, tax *Taxonomy, profile map[int]ProfileSkill, progress map[int]StepProgress, removedSet map[int]struct{}) *int {
+// is satisfied (owned, completed, removed/waived, or out-of-path context), or
+// nil.
+func nextStepID(steps []PathStep, tax *Taxonomy, profile map[int]ProfileSkill, progress map[int]StepProgress, removedSet map[int]struct{}, activeSet map[int]struct{}) *int {
 	for i := range steps {
 		step := &steps[i]
 		if step.Completed {
@@ -282,7 +300,7 @@ func nextStepID(steps []PathStep, tax *Taxonomy, profile map[int]ProfileSkill, p
 		ancestors, _ := tax.Ancestors(step.Skill.ID)
 		allSatisfied := true
 		for _, a := range ancestors {
-			if !ancestorSatisfied(a.ID, profile, progress, removedSet) {
+			if !ancestorSatisfied(a.ID, profile, progress, removedSet, activeSet) {
 				allSatisfied = false
 				break
 			}

@@ -28,6 +28,14 @@ func stepIDs(steps []PathStep) []int {
 	return out
 }
 
+func skillIDs(skills []Skill) []int {
+	out := make([]int, 0, len(skills))
+	for _, s := range skills {
+		out = append(out, s.ID)
+	}
+	return out
+}
+
 func TestBuildPathNoGoal(t *testing.T) {
 	tax := pathTax(t)
 	view := BuildPath(tax, []*Skill{tax.SkillByID(33)}, nil, GapOverrides{},
@@ -257,6 +265,112 @@ func TestBuildPathOutOfOrderCompletionReportsPending(t *testing.T) {
 		t.Fatalf("expected Next.js pending [33], got %v", view.Steps[1].PendingPrerequisites)
 	}
 	// Next step is still Node.js (33) - first incomplete with satisfied ancestors.
+	if view.NextStepID == nil || *view.NextStepID != 33 {
+		t.Fatalf("expected nextStepId 33, got %v", view.NextStepID)
+	}
+}
+
+func TestBuildPathManualAddOutOfPathAncestorsAreContext(t *testing.T) {
+	tax, _ := LoadTaxonomyFromJSON(`[
+		{"id": 52, "name": "Golang", "parent_id": null},
+		{"id": 7, "name": "JavaScript", "parent_id": null},
+		{"id": 33, "name": "Node.js", "parent_id": 7},
+		{"id": 113, "name": "Next.js", "parent_id": 33}
+	]`)
+	// Profile empty. Goal target Golang(52). Manual add Next.js(113).
+	// Effective gap: Golang(52) and Next.js(113).
+	goal := &Goal{Type: RoleType, Description: "x", TargetSkills: []int{52}}
+	profile := map[int]ProfileSkill{}
+	overrides := GapOverrides{Added: []int{113}}
+	view := BuildPath(tax, []*Skill{tax.SkillByID(52), tax.SkillByID(113)},
+		goal, overrides, profile, map[int]StepProgress{})
+
+	if len(view.Steps) != 2 {
+		t.Fatalf("expected 2 steps, got %d", len(view.Steps))
+	}
+	got := stepIDs(view.Steps)
+	if !reflect.DeepEqual(got, []int{52, 113}) {
+		t.Fatalf("expected order [52, 113], got %v", got)
+	}
+	// Golang first (depth 0).
+	golang := view.Steps[0]
+	nextjs := view.Steps[1]
+	if golang.Skill.ID != 52 || golang.Role != RoleTarget {
+		t.Fatalf("expected step 52 target, got %+v", golang)
+	}
+	if nextjs.Skill.ID != 113 || nextjs.Role != RoleManual {
+		t.Fatalf("expected step 113 manual, got %+v", nextjs)
+	}
+	// Next.js ancestors JavaScript/Node.js are out-of-path context, not pending.
+	if len(nextjs.PendingPrerequisites) != 0 {
+		t.Fatalf("expected no pending prereqs, got %v", nextjs.PendingPrerequisites)
+	}
+	if got := skillIDs(nextjs.ContextPrerequisites); !reflect.DeepEqual(got, []int{7, 33}) {
+		t.Fatalf("expected context [7, 33], got %v", got)
+	}
+	// Initially next step is Golang (52).
+	if view.NextStepID == nil || *view.NextStepID != 52 {
+		t.Fatalf("expected nextStepId 52, got %v", view.NextStepID)
+	}
+	if view.State != StateInProgress || view.Percent != 0 {
+		t.Fatalf("expected in_progress 0%%, got %s %d%%", view.State, view.Percent)
+	}
+
+	// Complete Golang(52) -> Next.js(113) becomes the next step (context does
+	// not block).
+	progress := map[int]StepProgress{52: {Completed: true}}
+	view2 := BuildPath(tax, []*Skill{tax.SkillByID(52), tax.SkillByID(113)},
+		goal, overrides, profile, progress)
+	if view2.NextStepID == nil || *view2.NextStepID != 113 {
+		t.Fatalf("expected nextStepId 113 after completing Golang, got %v", view2.NextStepID)
+	}
+	if view2.State != StateInProgress || view2.Percent != 50 {
+		t.Fatalf("expected in_progress 50%%, got %s %d%%", view2.State, view2.Percent)
+	}
+	nj := view2.Steps[1]
+	if len(nj.PendingPrerequisites) != 0 {
+		t.Fatalf("expected Next.js no pending, got %v", nj.PendingPrerequisites)
+	}
+	if got := skillIDs(nj.ContextPrerequisites); !reflect.DeepEqual(got, []int{7, 33}) {
+		t.Fatalf("expected Next.js context [7, 33], got %v", got)
+	}
+	if nj.StudyFocus != FocusFoundation {
+		t.Fatalf("expected foundation focus (context present), got %s", nj.StudyFocus)
+	}
+}
+
+func TestBuildPathManualAddActiveAncestorStillBlocks(t *testing.T) {
+	tax, _ := LoadTaxonomyFromJSON(`[
+		{"id": 7, "name": "JavaScript", "parent_id": null},
+		{"id": 33, "name": "Node.js", "parent_id": 7},
+		{"id": 113, "name": "Next.js", "parent_id": 33}
+	]`)
+	// Profile empty. Goal target Next.js(113). Manual add Node.js(33).
+	// Effective gap: Node.js(33) and Next.js(113); JavaScript(7) is out of path.
+	goal := &Goal{Type: RoleType, Description: "x", TargetSkills: []int{113}}
+	profile := map[int]ProfileSkill{}
+	overrides := GapOverrides{Added: []int{33}}
+	view := BuildPath(tax, []*Skill{tax.SkillByID(33), tax.SkillByID(113)},
+		goal, overrides, profile, map[int]StepProgress{})
+
+	if len(view.Steps) != 2 {
+		t.Fatalf("expected 2 steps, got %d", len(view.Steps))
+	}
+	got := stepIDs(view.Steps)
+	if !reflect.DeepEqual(got, []int{33, 113}) {
+		t.Fatalf("expected order [33, 113], got %v", got)
+	}
+	nextjs := view.Steps[1]
+	// Node.js(33) is an active incomplete ancestor -> pending (blocking).
+	if len(nextjs.PendingPrerequisites) != 1 || nextjs.PendingPrerequisites[0].ID != 33 {
+		t.Fatalf("expected pending [33], got %v", nextjs.PendingPrerequisites)
+	}
+	// JavaScript(7) is out-of-path context.
+	if got := skillIDs(nextjs.ContextPrerequisites); !reflect.DeepEqual(got, []int{7}) {
+		t.Fatalf("expected context [7], got %v", got)
+	}
+	// Next step is Node.js(33), not Next.js(113), because the active ancestor
+	// is incomplete.
 	if view.NextStepID == nil || *view.NextStepID != 33 {
 		t.Fatalf("expected nextStepId 33, got %v", view.NextStepID)
 	}
