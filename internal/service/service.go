@@ -53,8 +53,9 @@ func (s *Service) SaveProfile(skills []domain.ProfileSkill, goal *domain.Goal) (
 	}
 
 	profile := domain.Profile{
-		Skills: skills,
-		Goal:   goal,
+		Skills:   skills,
+		Goal:     goal,
+		Progress: s.profile.Progress, // preserve progress across profile saves
 		GapOverrides: domain.GapOverrides{
 			Added:   []int{},
 			Removed: []int{},
@@ -180,4 +181,105 @@ func toSkills(src []*domain.Skill) []domain.Skill {
 		out[i] = *s
 	}
 	return out
+}
+
+// Path returns the derived learning path view from the current state.
+func (s *Service) Path() (domain.PathView, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.pathLocked(), nil
+}
+
+func (s *Service) pathLocked() domain.PathView {
+	profile := make(map[int]domain.ProfileSkill, len(s.profile.Skills))
+	profileSkills := make(map[int]struct{}, len(s.profile.Skills))
+	for _, sk := range s.profile.Skills {
+		profile[sk.SkillID] = sk
+		profileSkills[sk.SkillID] = struct{}{}
+	}
+
+	var targetSkills []int
+	if s.profile.Goal != nil {
+		targetSkills = append([]int{}, s.profile.Goal.TargetSkills...)
+	}
+
+	_, _, _, effective := domain.Gap(s.tax, targetSkills,
+		s.profile.GapOverrides.Added, s.profile.GapOverrides.Removed, profileSkills)
+
+	return domain.BuildPath(s.tax, effective, s.profile.Goal,
+		s.profile.GapOverrides, profile, s.profile.Progress)
+}
+
+// UpdateStep sets completion/note for an active step, persists, and returns
+// the recomputed path view.
+func (s *Service) UpdateStep(skillID int, completed bool, note string) (domain.PathView, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.profile.Goal == nil {
+		return domain.PathView{}, domain.ValidationError{
+			Code:    "goal_required",
+			Field:   "goal",
+			Message: "a goal is required to update step progress",
+		}
+	}
+
+	if len([]rune(note)) > domain.MaxNoteRunes {
+		return domain.PathView{}, domain.ValidationError{
+			Code:    "invalid_note",
+			Field:   "note",
+			Message: "note must be at most 280 runes",
+		}
+	}
+
+	profileSkills := make(map[int]struct{}, len(s.profile.Skills))
+	for _, sk := range s.profile.Skills {
+		profileSkills[sk.SkillID] = struct{}{}
+	}
+	var targetSkills []int
+	if s.profile.Goal != nil {
+		targetSkills = append([]int{}, s.profile.Goal.TargetSkills...)
+	}
+	_, _, _, effective := domain.Gap(s.tax, targetSkills,
+		s.profile.GapOverrides.Added, s.profile.GapOverrides.Removed, profileSkills)
+
+	// The skill must be an active step.
+	active := false
+	for _, sk := range effective {
+		if sk.ID == skillID {
+			active = true
+			break
+		}
+	}
+	if !active {
+		return domain.PathView{}, domain.ValidationError{
+			Code:    "step_not_found",
+			Field:   "skillId",
+			Message: fmt.Sprintf("skill id %d is not an active path step", skillID),
+		}
+	}
+
+	note = strings.TrimSpace(note)
+
+	progress := make(map[int]domain.StepProgress, len(s.profile.Progress))
+	for id, prog := range s.profile.Progress {
+		progress[id] = prog
+	}
+	if completed {
+		progress[skillID] = domain.StepProgress{Completed: true, Note: note}
+	} else if note == "" {
+		// Unmark with no note: drop the entry entirely.
+		delete(progress, skillID)
+	} else {
+		progress[skillID] = domain.StepProgress{Completed: false, Note: note}
+	}
+
+	profile := cloneProfile(s.profile)
+	profile.Progress = progress
+	if err := s.store.Save(profile); err != nil {
+		return domain.PathView{}, fmt.Errorf("save step progress: %w", err)
+	}
+	s.profile = profile
+
+	return s.pathLocked(), nil
 }

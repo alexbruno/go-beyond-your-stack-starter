@@ -208,6 +208,257 @@ func ids(skills []domain.Skill) []int {
 	return out
 }
 
+func TestServicePathNoGoal(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pv, err := svc.Path()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pv.State != domain.StateNoGoal {
+		t.Fatalf("expected no_goal, got %s", pv.State)
+	}
+	if len(pv.Steps) != 0 {
+		t.Fatalf("expected no steps without a goal, got %d", len(pv.Steps))
+	}
+}
+
+func TestServicePathSpecExample(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Profile: JavaScript(7) Advanced. Goal target: Next.js(113).
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{{SkillID: 7, Level: domain.Advanced, Years: 5}},
+		&domain.Goal{Type: domain.RoleType, Description: "Next.js", TargetSkills: []int{113}}); err != nil {
+		t.Fatal(err)
+	}
+	pv, err := svc.Path()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(domainSlice(pv.Steps)); !sliceEqInts(got, []int{33, 113}) {
+		t.Fatalf("expected order [33, 113], got %v", got)
+	}
+	if pv.NextStepID == nil || *pv.NextStepID != 33 {
+		t.Fatalf("expected nextStepId 33, got %v", pv.NextStepID)
+	}
+	if pv.State != domain.StateInProgress || pv.Percent != 0 {
+		t.Fatalf("expected in_progress 0%%, got %s %d%%", pv.State, pv.Percent)
+	}
+}
+
+func TestServicePathProgressPersistedAndRestored(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{{SkillID: 7, Level: domain.Advanced, Years: 5}},
+		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
+		t.Fatal(err)
+	}
+	// Complete Node.js(33).
+	if _, err := svc.UpdateStep(33, true, "done"); err != nil {
+		t.Fatal(err)
+	}
+	pv, _ := svc.Path()
+	if pv.CompletedCount != 1 || pv.Percent != 50 {
+		t.Fatalf("expected 1/2 50%%, got %d/%d %d%%", pv.CompletedCount, pv.TotalCount, pv.Percent)
+	}
+	if pv.NextStepID == nil || *pv.NextStepID != 113 {
+		t.Fatalf("expected nextStepId 113, got %v", pv.NextStepID)
+	}
+
+	// Clear the goal to archive Node.js from the path; progress preserved.
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{{SkillID: 7, Level: domain.Advanced, Years: 5}},
+		nil); err != nil {
+		t.Fatal(err)
+	}
+	pv, _ = svc.Path()
+	if pv.State != domain.StateNoGoal || len(pv.Steps) != 0 {
+		t.Fatalf("expected no_goal empty path, got %s %d steps", pv.State, len(pv.Steps))
+	}
+	prof, _ := svc.Profile()
+	if _, ok := prof.Progress[33]; !ok {
+		t.Fatal("expected progress for 33 to be preserved after leaving path")
+	}
+
+	// Restore Node.js as a target -> progress restored.
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{{SkillID: 7, Level: domain.Advanced, Years: 5}},
+		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
+		t.Fatal(err)
+	}
+	pv, _ = svc.Path()
+	if len(pv.Steps) != 2 || pv.Steps[0].Skill.ID != 33 || !pv.Steps[0].Completed ||
+		pv.Steps[1].Skill.ID != 113 {
+		t.Fatalf("expected restored completed step 33 then 113, got %+v", pv.Steps)
+	}
+	if pv.Percent != 50 {
+		t.Fatalf("expected 50%%, got %d", pv.Percent)
+	}
+}
+
+func TestServiceUpdateStepValidation(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// No goal -> goal_required.
+	var verr error
+	if _, verr = svc.UpdateStep(113, true, "x"); verr == nil {
+		t.Fatal("expected goal_required")
+	}
+	if code(verr) != "goal_required" {
+		t.Fatalf("expected goal_required, got %v", verr)
+	}
+
+	// Set a goal and own JavaScript(7), so 7 is not in the gap.
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{{SkillID: 7, Level: domain.Advanced, Years: 5}},
+		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Inactive skill -> step_not_found (7 is owned, not in gap).
+	if _, verr = svc.UpdateStep(7, true, "x"); verr == nil {
+		t.Fatal("expected step_not_found for owned skill")
+	}
+	if code(verr) != "step_not_found" {
+		t.Fatalf("expected step_not_found, got %v", verr)
+	}
+
+	// Over-long note -> invalid_note.
+	longNote := string(make([]rune, domain.MaxNoteRunes+1))
+	if _, verr = svc.UpdateStep(113, true, longNote); verr == nil {
+		t.Fatal("expected invalid_note")
+	}
+	if code(verr) != "invalid_note" {
+		t.Fatalf("expected invalid_note, got %v", verr)
+	}
+}
+
+func TestServiceUpdateStepRoundTrip(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{{SkillID: 7, Level: domain.Advanced, Years: 5}},
+		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Complete Node.js(33) with a note.
+	pv, err := svc.UpdateStep(33, true, "  finished the tutorial  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pv.NextStepID == nil || *pv.NextStepID != 113 {
+		t.Fatalf("expected nextStepId 113, got %v", pv.NextStepID)
+	}
+	if pv.Percent != 50 {
+		t.Fatalf("expected 50%%, got %d", pv.Percent)
+	}
+	// Note is trimmed.
+	prof, _ := svc.Profile()
+	if prof.Progress[33].Note != "finished the tutorial" {
+		t.Fatalf("expected trimmed note, got %q", prof.Progress[33].Note)
+	}
+
+	// Unmark with empty note -> entry deleted.
+	pv, err = svc.UpdateStep(33, false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	prof, _ = svc.Profile()
+	if _, ok := prof.Progress[33]; ok {
+		t.Fatal("expected progress entry deleted on unmark with no note")
+	}
+	if pv.NextStepID == nil || *pv.NextStepID != 33 {
+		t.Fatalf("expected nextStepId back to 33, got %v", pv.NextStepID)
+	}
+
+	// Unmark with a note -> entry kept, completed=false.
+	pv, err = svc.UpdateStep(33, false, "paused")
+	if err != nil {
+		t.Fatal(err)
+	}
+	prof, _ = svc.Profile()
+	if prog := prof.Progress[33]; prog.Completed || prog.Note != "paused" {
+		t.Fatalf("expected incomplete with note 'paused', got %+v", prog)
+	}
+}
+
+func TestServiceProfileDeepCopiesProgress(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{{SkillID: 7, Level: domain.Beginner, Years: 1}},
+		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.UpdateStep(33, true, "note"); err != nil {
+		t.Fatal(err)
+	}
+	p, err := svc.Profile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Mutate the returned map.
+	delete(p.Progress, 33)
+	p2, _ := svc.Profile()
+	if _, ok := p2.Progress[33]; !ok || !p2.Progress[33].Completed {
+		t.Fatal("Profile() returned aliased progress map")
+	}
+}
+
+// domainSlice converts []domain.PathStep to []domain.Skill for id comparison.
+func domainSlice(steps []domain.PathStep) []domain.Skill {
+	out := make([]domain.Skill, len(steps))
+	for i, s := range steps {
+		out[i] = s.Skill
+	}
+	return out
+}
+
+func sliceEqInts(a, b []int) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// code extracts the validation error code from an error.
+func code(err error) string {
+	if err == nil {
+		return ""
+	}
+	ve, ok := domain.AsValidationError(err)
+	if !ok {
+		return ""
+	}
+	return ve.Code
+}
+
 func TestServiceTrimBeforeStorage(t *testing.T) {
 	store := &FakeStore{}
 	tax := mustTax(t)

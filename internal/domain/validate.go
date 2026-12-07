@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	maxNoteRunes        = 280
+	MaxNoteRunes        = 280
 	maxDescriptionRunes = 200
 )
 
@@ -77,8 +77,8 @@ func ValidateProfile(p Profile, tax *Taxonomy) error {
 		if s.Years < 0 {
 			return invalidf("invalid_years", field+".years", "years must be an integer greater than or equal to 0")
 		}
-		if utf8.RuneCountInString(s.Note) > maxNoteRunes {
-			return invalidf("invalid_note", field+".note", "note must be at most %d runes", maxNoteRunes)
+		if utf8.RuneCountInString(s.Note) > MaxNoteRunes {
+			return invalidf("invalid_note", field+".note", "note must be at most %d runes", MaxNoteRunes)
 		}
 	}
 
