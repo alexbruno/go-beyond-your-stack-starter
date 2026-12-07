@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Learning Path — Skill Profile &amp; Gap</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+<h1>Learning Path</h1>
+<p id="status" class="status"></p>
+</header>
+
+<section id="feedback" class="feedback" role="alert" aria-live="polite"></section>
+
+<section>
+<h2>Taxonomy</h2>
+<p>Browse and search the skill hierarchy. Paths are shown as <code>Root › Child › Grandchild</code>.</p>
+<input type="search" id="tax-search" placeholder="Search skills…" aria-label="Search taxonomy">
+<ul id="tax-list" role="list"></ul>
+</section>
+
+<section>
+<h2>Skill Profile</h2>
+<p>Record your current skills and set a goal. Zero skills is valid.</p>
+
+<h3>Current skills</h3>
+<table id="profile-table">
+<thead>
+<tr><th>Skill</th><th>Level</th><th>Years</th><th>Note</th><th></th></tr>
+</thead>
+<tbody></tbody>
+</table>
+<div id="empty-profile" class="empty">No profile skills yet.</div>
+
+<h3>Add skill</h3>
+<div class="control-group">
+<input type="search" id="add-skill-search" placeholder="Search a skill to add…" aria-label="Skill to add">
+<button id="add-skill-btn" type="button">Add to profile</button>
+</div>
+
+<h3>Goal</h3>
+<form id="goal-form">
+<div class="control-group">
+<label>Type</label>
+<select id="goal-type" name="type">
+<option value="role">Role</option>
+<option value="project">Project</option>
+<option value="new_stack">New Stack</option>
+</select>
+</div>
+<div class="control-group">
+<label>Description</label>
+<input type="text" id="goal-description" name="description" placeholder="e.g. Go backend" aria-label="Goal description">
+</div>
+<div class="control-group">
+<label>Target skills</label>
+<input type="search" id="goal-target-search" placeholder="Search target skills…" aria-label="Target skill">
+<button id="goal-target-add" type="button">Add target</button>
+<div id="goal-targets" class="tag-list"></div>
+<input type="hidden" id="goal-targets-json" name="targetSkills">
+</div>
+<button type="submit">Save profile</button>
+</form>
+<p id="no-goal-hint" class="hint" style="display:none">No goal set yet. Set a goal above to see the gap analysis.</p>
+</section>
+
+<section>
+<h2>Gap Analysis</h2>
+<p id="gap-empty" class="hint">Set a goal to see which skills are missing.</p>
+<div id="gap-panel" class="hidden">
+<div class="counts">
+<span id="gap-auto-count" class="count"></span>
+<span id="gap-eff-count" class="count"></span>
+</div>
+<h3>Effective gap (skills to learn)</h3>
+<ul id="gap-list" role="list"></ul>
+<h3>Add to gap</h3>
+<div class="control-group">
+<input type="search" id="gap-add-search" placeholder="Search a skill to add to gap…" aria-label="Gap skill to add">
+<button id="gap-add-btn" type="button">Add to gap</button>
+</div>
+<h3>Removed from gap</h3>
+<p class="hint">Skills you removed will not appear in the effective gap. Restore them by adding as a target.</p>
+<ul id="removed-list" role="list"></ul>
+</div>
+</section>
+
+<script src="/app.js"></script>
+</body>
+</html>

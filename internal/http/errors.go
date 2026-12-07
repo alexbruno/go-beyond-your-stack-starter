@@ -1,0 +1,57 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+)
+
+// apiError is a coded, user-safe error envelope.
+type apiError struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+type errorEnvelope struct {
+	Error apiError `json:"error"`
+}
+
+// statusFor maps an error code to its HTTP status code per SPEC §9.
+func statusFor(code string) int {
+	switch code {
+	case "invalid_json", "unknown_skill", "duplicate_skill", "duplicate_target_skill",
+		"duplicate_override_skill", "invalid_level", "invalid_years", "invalid_note",
+		"invalid_goal_type", "invalid_goal_description", "invalid_goal_targets",
+		"skill_already_in_profile":
+		return http.StatusBadRequest
+	case "goal_required":
+		return http.StatusConflict
+	case "unsupported_media_type":
+		return http.StatusUnsupportedMediaType
+	case "method_not_allowed":
+		return http.StatusMethodNotAllowed
+	case "not_found":
+		return http.StatusNotFound
+	case "internal_error":
+		return http.StatusInternalServerError
+	default:
+		return http.StatusInternalServerError
+	}
+}
+
+// writeJSON writes a JSON response with the given status.
+func writeJSON(w http.ResponseWriter, status int, v any) error {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	return json.NewEncoder(w).Encode(v)
+}
+
+// writeError writes a coded error envelope.
+func writeError(w http.ResponseWriter, code, message string) {
+	status := statusFor(code)
+	_ = writeJSON(w, status, errorEnvelope{Error: apiError{Code: code, Message: message}})
+}
+
+// writeInternal writes a generic 500 with no detail leaked to the client.
+func writeInternal(w http.ResponseWriter) {
+	writeError(w, "internal_error", "unexpected failure")
+}
