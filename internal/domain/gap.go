@@ -157,6 +157,16 @@ func Gap(tax *Taxonomy, targetSkills []int, added, removed []int, profileSkills 
 	addedNorm, removedNorm := NormalizeOverrides(added, removed)
 	addedResolved = resolveSkills(tax, addedNorm, depth)
 	removedResolved = resolveSkills(tax, removedNorm, depth)
+
+	// SPEC §7.1: no goal (no target skills) ⇒ automatic and effective are empty.
+	// added/removed are still echoed so the UI can render them and the user can
+	// reverse the decision, but effective must be empty without a goal.
+	if len(targetSkills) == 0 {
+		automatic = []*Skill{}
+		effective = []*Skill{}
+		return
+	}
+
 	effective = EffectiveGap(tax, automatic, addedNorm, removedNorm, profileSkills)
 	return
 }

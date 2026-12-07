@@ -139,3 +139,42 @@ func TestGapResolvesAddedAndRemoved(t *testing.T) {
 		t.Fatalf("effective = %v", ids(effective))
 	}
 }
+
+func TestGapNoGoalEffectiveEmpty(t *testing.T) {
+	tax, _ := LoadTaxonomyFromJSON(`[
+		{"id": 13, "name": "Docker", "parent_id": null},
+		{"id": 7, "name": "JavaScript", "parent_id": null},
+		{"id": 33, "name": "Node.js", "parent_id": 7},
+		{"id": 113, "name": "Next.js", "parent_id": 33}
+	]`)
+	// No goal (no targets): automatic and effective must be empty even with
+	// overrides present; added/removed are still echoed.
+	auto, added, removed, effective := Gap(tax, nil, []int{13}, []int{}, map[int]struct{}{})
+	if len(auto) != 0 {
+		t.Fatalf("expected empty automatic, got %v", ids(auto))
+	}
+	if !reflect.DeepEqual(ids(added), []int{13}) {
+		t.Fatalf("expected added echoed [13], got %v", ids(added))
+	}
+	if len(removed) != 0 {
+		t.Fatalf("expected empty removed, got %v", ids(removed))
+	}
+	if len(effective) != 0 {
+		t.Fatalf("expected empty effective, got %v", ids(effective))
+	}
+}
+
+func TestGapNoTargetsEffectiveEmpty(t *testing.T) {
+	tax, _ := LoadTaxonomyFromJSON(`[
+		{"id": 13, "name": "Docker", "parent_id": null},
+		{"id": 7, "name": "JavaScript", "parent_id": null}
+	]`)
+	// Empty target list (goal with no targets): effective must be empty.
+	auto, _, _, effective := Gap(tax, []int{}, []int{13}, []int{}, map[int]struct{}{})
+	if len(auto) != 0 {
+		t.Fatalf("expected empty automatic, got %v", ids(auto))
+	}
+	if len(effective) != 0 {
+		t.Fatalf("expected empty effective, got %v", ids(effective))
+	}
+}

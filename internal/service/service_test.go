@@ -162,10 +162,111 @@ func TestServiceGapView(t *testing.T) {
 	}
 }
 
+func TestServiceGapEmptyWithoutGoal(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Set a goal with an override.
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{},
+		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SetOverrides([]int{13}, nil); err != nil {
+		t.Fatal(err)
+	}
+	gv, _ := svc.Gap()
+	if len(gv.Effective) == 0 {
+		t.Fatal("expected non-empty effective with goal")
+	}
+
+	// Clear the goal.
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	gv, _ = svc.Gap()
+	if len(gv.Automatic) != 0 {
+		t.Fatalf("expected empty automatic without goal, got %v", ids(gv.Automatic))
+	}
+	if len(gv.Effective) != 0 {
+		t.Fatalf("expected empty effective without goal, got %v", ids(gv.Effective))
+	}
+	// added/removed are still echoed.
+	if len(gv.Added) != 1 || gv.Added[0].ID != 13 {
+		t.Fatalf("expected added echoed [13], got %v", ids(gv.Added))
+	}
+}
+
 func ids(skills []domain.Skill) []int {
 	out := make([]int, 0, len(skills))
 	for _, s := range skills {
 		out = append(out, s.ID)
 	}
 	return out
+}
+
+func TestServiceTrimBeforeStorage(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = svc.SaveProfile([]domain.ProfileSkill{{
+		SkillID: 7,
+		Level:   domain.Beginner,
+		Years:   1,
+		Note:    "  hello  ",
+	}},
+		&domain.Goal{Type: domain.RoleType, Description: "  Go backend  ", TargetSkills: []int{52}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	p, err := svc.Profile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Skills) != 1 || p.Skills[0].Note != "hello" {
+		t.Fatalf("expected trimmed note 'hello', got %q", p.Skills[0].Note)
+	}
+	if p.Goal == nil || p.Goal.Description != "Go backend" {
+		t.Fatalf("expected trimmed description 'Go backend', got %q", p.Goal.Description)
+	}
+}
+
+func TestServiceSaveProfileFiltersAddedOwned(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Add Docker (13) to gap overrides first (requires a goal).
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{},
+		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SetOverrides([]int{13}, nil); err != nil {
+		t.Fatal(err)
+	}
+	gv, _ := svc.Gap()
+	if len(gv.Added) != 1 || gv.Added[0].ID != 13 {
+		t.Fatalf("expected added [13], got %v", ids(gv.Added))
+	}
+
+	// Now save a profile that owns Docker (13) -> added must be filtered out.
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{{SkillID: 13, Level: domain.Beginner, Years: 1}},
+		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
+		t.Fatal(err)
+	}
+	gv, _ = svc.Gap()
+	if len(gv.Added) != 0 {
+		t.Fatalf("expected added to be empty (13 now owned), got %v", ids(gv.Added))
+	}
 }
