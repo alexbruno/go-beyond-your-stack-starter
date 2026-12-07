@@ -52,10 +52,11 @@ State lives outside the codebase in the git-ignored `data/` directory
   repository**. A fresh clone starts with an empty store.
 - `data/` is git-ignored (`git check-ignore data/state.json` succeeds); only
   `data/.gitignore` is tracked.
-- The file is versioned (`{"version":1,"profile":{...}}`) and written
+- The file is schema-versioned (`{"version":1,"profile":{...}}`, an internal
+  migration marker; `data/` itself is not Git-versioned) and written
   atomically (temp file + `fsync` + `os.Rename`, directory `0700`, file
   `0600`).
-- Missing file ⇒ empty profile. Corrupt or unknown-version state ⇒ startup
+- Missing file ⇒ empty profile. Corrupt or unknown-schema state ⇒ startup
   fails with an actionable message instead of silently wiping data.
 
 ### Reset
@@ -66,6 +67,6 @@ The next start begins with an empty profile.
 ## Decisions
 
 Architectural decisions are logged in `.worklog/README.md` and linked to git
-history via `Decision: D<N>` commit trailers. D4 (atomic versioned JSON
+history via `Decision: D<N>` commit trailers. D4 (schema-versioned JSON
 persistence under `data/`) and D5 (pure gap function with persistent overrides)
 are implemented in this change.

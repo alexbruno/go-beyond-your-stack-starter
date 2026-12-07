@@ -15,13 +15,13 @@ const (
 	defaultFilePerm  = 0o600
 )
 
-// stateEnvelope is the on-disk JSON envelope (versioned for future migrations).
+// stateEnvelope is the on-disk JSON envelope (schema-versioned for future migrations).
 type stateEnvelope struct {
 	Version int            `json:"version"`
 	Profile domain.Profile `json:"profile"`
 }
 
-// FileStore persists a profile as an atomic, versioned JSON file under data/.
+// FileStore persists a profile as an atomic, schema-versioned JSON file under data/.
 type FileStore struct {
 	path string
 }
