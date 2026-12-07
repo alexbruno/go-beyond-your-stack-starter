@@ -29,6 +29,8 @@ func New(svc *service.Service, tax *domain.Taxonomy) *http.ServeMux {
 	mux.HandleFunc("/api/profile", withMiddleware(h.handleProfile))
 	mux.HandleFunc("/api/gap", withMiddleware(h.handleGap))
 	mux.HandleFunc("/api/gap/overrides", withMiddleware(h.handleGapOverrides))
+	mux.HandleFunc("/api/path", withMiddleware(h.handlePath))
+	mux.HandleFunc("/api/path/steps/", withMiddleware(h.handleStep))
 	// Unknown API paths => coded 404.
 	mux.HandleFunc("/api/", withMiddleware(handleNotFoundAPI))
 

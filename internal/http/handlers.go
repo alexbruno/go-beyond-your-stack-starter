@@ -3,6 +3,8 @@ package api
 import (
 	"io"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/alexbruno/go-beyond-your-stack-starter/internal/domain"
 	"github.com/alexbruno/go-beyond-your-stack-starter/internal/service"
@@ -26,6 +28,11 @@ type profileRequest struct {
 type overridesRequest struct {
 	Added   []int `json:"added"`
 	Removed []int `json:"removed"`
+}
+
+type stepRequest struct {
+	Completed *bool  `json:"completed"`
+	Note      string `json:"note"` // full replacement; omitted means empty
 }
 
 type gapResponse struct {
@@ -137,6 +144,70 @@ func (h *handlers) handleGapOverrides(w http.ResponseWriter, r *http.Request) {
 		Removed:   gv.Removed,
 		Effective: gv.Effective,
 	})
+}
+
+func (h *handlers) handlePath(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, "method_not_allowed", "GET required")
+		return
+	}
+	pv, err := h.svc.Path()
+	if err != nil {
+		writeInternal(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, pv)
+}
+
+func (h *handlers) handleStep(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPut {
+		writeError(w, "method_not_allowed", "PUT required")
+		return
+	}
+
+	const prefix = "/api/path/steps/"
+	idStr := r.URL.Path
+	if !strings.HasPrefix(idStr, prefix) {
+		writeError(w, "not_found", "unknown path")
+		return
+	}
+	idStr = idStr[len(prefix):]
+	if idStr == "" || strings.Contains(idStr, "/") {
+		writeError(w, "invalid_skill_id", "skill id must be an integer")
+		return
+	}
+	skillID, err := strconv.Atoi(idStr)
+	if err != nil {
+		writeError(w, "invalid_skill_id", "skill id must be an integer")
+		return
+	}
+
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		writeError(w, "invalid_json", "could not read request body")
+		return
+	}
+
+	var req stepRequest
+	if err := MustReadJSON(body, &req); err != nil {
+		writeError(w, "invalid_json", "malformed request body: "+err.Error())
+		return
+	}
+	if req.Completed == nil {
+		writeError(w, "invalid_step_payload", "completed is required")
+		return
+	}
+
+	pv, err := h.svc.UpdateStep(skillID, *req.Completed, req.Note)
+	if err != nil {
+		if verr, ok := domain.AsValidationError(err); ok {
+			writeError(w, verr.Code, verr.Message)
+			return
+		}
+		writeInternal(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, pv)
 }
 
 func (h *handlers) handleStatic(w http.ResponseWriter, r *http.Request) {

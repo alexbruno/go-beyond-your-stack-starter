@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -434,4 +435,233 @@ func TestStaticIndex(t *testing.T) {
 	if !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
 		t.Fatalf("expected html, got %s", w.Header().Get("Content-Type"))
 	}
+}
+
+func setSpecProfile(t *testing.T, mux *http.ServeMux) {
+	t.Helper()
+	// Profile: JavaScript(7) Advanced. Goal target: Next.js(113).
+	w := exec(mux, "PUT", "/api/profile", map[string]any{
+		"skills": []any{
+			map[string]any{"skillId": 7, "level": "Advanced", "years": 5, "note": ""},
+		},
+		"goal": map[string]any{
+			"type":         "role",
+			"description":  "Next.js",
+			"targetSkills": []any{113},
+		},
+	})
+	if w.Code != 200 {
+		t.Fatalf("expected 200 setting spec profile, got %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestPathGetNoGoal(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax)
+	w := exec(mux, "GET", "/api/path", nil)
+	if w.Code != 200 {
+		t.Fatalf("expected 200, got %d %s", w.Code, w.Body.String())
+	}
+	b := bodyOf(t, w)
+	if b["state"] != "no_goal" {
+		t.Fatalf("expected no_goal, got %v", b["state"])
+	}
+	steps, _ := b["steps"].([]any)
+	if len(steps) != 0 {
+		t.Fatalf("expected no steps, got %d", len(steps))
+	}
+	if b["nextStepId"] != nil {
+		t.Fatalf("expected null nextStepId, got %v", b["nextStepId"])
+	}
+}
+
+func TestPathGetSpecExample(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax)
+	setSpecProfile(t, mux)
+
+	w := exec(mux, "GET", "/api/path", nil)
+	if w.Code != 200 {
+		t.Fatalf("expected 200, got %d %s", w.Code, w.Body.String())
+	}
+	b := bodyOf(t, w)
+	if b["state"] != "in_progress" {
+		t.Fatalf("expected in_progress, got %v", b["state"])
+	}
+	steps, _ := b["steps"].([]any)
+	if len(steps) != 2 {
+		t.Fatalf("expected 2 steps, got %d", len(steps))
+	}
+	s0 := steps[0].(map[string]any)
+	s1 := steps[1].(map[string]any)
+	sk0 := s0["skill"].(map[string]any)
+	sk1 := s1["skill"].(map[string]any)
+	if int(sk0["id"].(float64)) != 33 || int(sk1["id"].(float64)) != 113 {
+		t.Fatalf("expected order [33, 113], got %v %v", sk0["id"], sk1["id"])
+	}
+	if s0["role"] != "prerequisite" || s1["role"] != "target" {
+		t.Fatalf("unexpected roles: %v %v", s0["role"], s1["role"])
+	}
+	if s0["studyFocus"] != "build" || s1["studyFocus"] != "foundation" {
+		t.Fatalf("unexpected focus: %v %v", s0["studyFocus"], s1["studyFocus"])
+	}
+	if b["nextStepId"] != float64(33) {
+		t.Fatalf("expected nextStepId 33, got %v", b["nextStepId"])
+	}
+	if b["completedCount"] != float64(0) || b["totalCount"] != float64(2) || b["percent"] != float64(0) {
+		t.Fatalf("expected 0/2 0%%, got %v/%v %v%%", b["completedCount"], b["totalCount"], b["percent"])
+	}
+	// Path labels.
+	p0, _ := s0["path"].([]any)
+	p1, _ := s1["path"].([]any)
+	if fmt.Sprint(p0) != "[JavaScript Node.js]" || fmt.Sprint(p1) != "[JavaScript Node.js Next.js]" {
+		t.Fatalf("unexpected paths: %v %v", p0, p1)
+	}
+}
+
+func TestPathGetComplete(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax)
+	setSpecProfile(t, mux)
+
+	// Complete Node.js(33) then Next.js(113).
+	w := exec(mux, "PUT", "/api/path/steps/33", map[string]any{"completed": true, "note": "done"})
+	if w.Code != 200 {
+		t.Fatalf("expected 200, got %d %s", w.Code, w.Body.String())
+	}
+	w = exec(mux, "GET", "/api/path", nil)
+	b := bodyOf(t, w)
+	if b["nextStepId"] != float64(113) || b["percent"] != float64(50) {
+		t.Fatalf("expected next 113 50%%, got %v %v%%", b["nextStepId"], b["percent"])
+	}
+
+	w = exec(mux, "PUT", "/api/path/steps/113", map[string]any{"completed": true, "note": "done"})
+	if w.Code != 200 {
+		t.Fatalf("expected 200, got %d %s", w.Code, w.Body.String())
+	}
+	w = exec(mux, "GET", "/api/path", nil)
+	b = bodyOf(t, w)
+	if b["state"] != "complete" {
+		t.Fatalf("expected complete, got %v", b["state"])
+	}
+	if b["percent"] != float64(100) || b["completedCount"] != float64(2) || b["totalCount"] != float64(2) {
+		t.Fatalf("expected 2/2 100%%, got %v/%v %v%%", b["completedCount"], b["totalCount"], b["percent"])
+	}
+	if b["nextStepId"] != nil {
+		t.Fatalf("expected null nextStepId at 100%%, got %v", b["nextStepId"])
+	}
+}
+
+func TestPathStepPut(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax)
+	setSpecProfile(t, mux)
+
+	// Complete 33 with a trimmed note.
+	w := exec(mux, "PUT", "/api/path/steps/33", map[string]any{"completed": true, "note": "  finished  "})
+	if w.Code != 200 {
+		t.Fatalf("expected 200, got %d %s", w.Code, w.Body.String())
+	}
+	b := bodyOf(t, w)
+	if b["nextStepId"] != float64(113) || b["percent"] != float64(50) {
+		t.Fatalf("expected next 113 50%%, got %v %v%%", b["nextStepId"], b["percent"])
+	}
+
+	// Unmark 33 with empty note -> entry removed, next back to 33.
+	w = exec(mux, "PUT", "/api/path/steps/33", map[string]any{"completed": false, "note": ""})
+	if w.Code != 200 {
+		t.Fatalf("expected 200 unmark, got %d %s", w.Code, w.Body.String())
+	}
+	b = bodyOf(t, w)
+	if b["nextStepId"] != float64(33) || b["percent"] != float64(0) {
+		t.Fatalf("expected next 33 0%%, got %v %v%%", b["nextStepId"], b["percent"])
+	}
+}
+
+func TestPathStepValidation(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax)
+	setSpecProfile(t, mux)
+
+	cases := []struct {
+		name string
+		id   int
+		body map[string]any
+		code string
+		http int
+	}{
+		{"missing completed", 33, map[string]any{"note": "x"}, "invalid_step_payload", 400},
+		{"inactive skill", 52, map[string]any{"completed": true}, "step_not_found", 404},
+		{"over-long note", 33, map[string]any{"completed": true, "note": strings.Repeat("a", 281)}, "invalid_note", 400},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := exec(mux, "PUT", "/api/path/steps/"+itoa(tc.id), tc.body)
+			if w.Code != tc.http || codeOf(t, w) != tc.code {
+				t.Fatalf("expected %d %s, got %d %s", tc.http, tc.code, w.Code, codeOf(t, w))
+			}
+		})
+	}
+}
+
+func TestPathStepNoGoal(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax)
+	w := exec(mux, "PUT", "/api/path/steps/33", map[string]any{"completed": true})
+	if w.Code != 409 || codeOf(t, w) != "goal_required" {
+		t.Fatalf("expected 409 goal_required, got %d %s", w.Code, codeOf(t, w))
+	}
+}
+
+func TestPathStepBadID(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax)
+	setSpecProfile(t, mux)
+	w := exec(mux, "PUT", "/api/path/steps/abc", map[string]any{"completed": true})
+	if w.Code != 400 || codeOf(t, w) != "invalid_skill_id" {
+		t.Fatalf("expected 400 invalid_skill_id, got %d %s", w.Code, codeOf(t, w))
+	}
+}
+
+func TestPathStepNonObjectAndTrailing(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax)
+	setSpecProfile(t, mux)
+
+	// Non-object bodies.
+	for _, body := range []string{`null`, `[]`, `"x"`, `123`, `true`} {
+		r, _ := http.NewRequest("PUT", "/api/path/steps/33", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != 400 || codeOf(t, w) != "invalid_json" {
+			t.Fatalf("body %q: expected 400 invalid_json, got %d %s", body, w.Code, codeOf(t, w))
+		}
+	}
+
+	// Trailing JSON.
+	r, _ := http.NewRequest("PUT", "/api/path/steps/33", strings.NewReader(`{"completed":true}]`))
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	if w.Code != 400 || codeOf(t, w) != "invalid_json" {
+		t.Fatalf("expected 400 invalid_json for trailing, got %d %s", w.Code, codeOf(t, w))
+	}
+}
+
+func TestPathMethodNotAllowed(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax)
+	w := exec(mux, "POST", "/api/path", nil)
+	if w.Code != 405 || codeOf(t, w) != "method_not_allowed" {
+		t.Fatalf("expected 405, got %d %s", w.Code, codeOf(t, w))
+	}
+	w = exec(mux, "GET", "/api/path/steps/33", nil)
+	if w.Code != 405 || codeOf(t, w) != "method_not_allowed" {
+		t.Fatalf("expected 405 for GET on step, got %d %s", w.Code, codeOf(t, w))
+	}
+}
+
+func itoa(i int) string {
+	return fmt.Sprintf("%d", i)
 }
