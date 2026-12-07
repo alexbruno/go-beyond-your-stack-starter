@@ -29,11 +29,82 @@ Flags:
 | `-addr` | `127.0.0.1:8080` | Bind address |
 | `-skills` | `skills.json` | Path to the skill taxonomy JSON |
 | `-state` | `data/state.json` | Path to the JSON state file |
+| `-agent-config` | `data/agent.json` | Path to the AI agent configuration file |
 
 Open `http://127.0.0.1:8080/` for the web UI, or call the JSON API directly
 (e.g. `GET /api/taxonomy`, `GET /api/profile`, `PUT /api/profile`,
 `GET /api/gap`, `PUT /api/gap/overrides`, `GET /api/path`,
 `PUT /api/path/steps/{skillId}`).
+
+## AI Agent Personalization (B3)
+
+The agent capability adds on-demand AI guidance with four local provider options
+(Gemini, Anthropic, OpenAI, Custom OpenAI-compatible) and a deterministic
+fallback so every flow stays useful without credentials.
+
+### Configuration
+
+`GET/PUT/DELETE /api/agent/config` manage the AI provider config persisted to
+`data/agent.json` (atomic write, file `0600`, git-ignored). API keys never
+appear in responses, logs, or HTML.
+
+- Built-in providers (gemini, anthropic, openai): API key + model only.
+- Custom: base URL + API key + model. Base URL must be `http`/`https`, with no
+  userinfo, query, or fragment; `<baseUrl>/chat/completions` is used.
+- An empty API key on save keeps the existing key for the same provider;
+  otherwise `missing_api_key` (400).
+- `GET /api/agent/status` returns safe config (no key), provider metadata
+  (default/richer models), and the current input fingerprint.
+
+Defaults / richer models:
+- Gemini: `gemini-4-hydrogen` / `gemini-4-neon`
+- Anthropic: `claude-haiku-5-5` / `claude-sonnet-5-5`
+- OpenAI: `gpt-6-luna` / `gpt-6.1-terra`
+- Custom: no default; model required.
+
+### AI flows (all on-demand, explicit user action)
+
+- `POST /api/agent/plan` — Personalized learning plan (strategy, per-step
+  focus/exercise/mastery check, mini-project, mastery check, next-step guidance).
+- `POST /api/agent/suggest-skills` — Goal-to-skill suggestions restricted to
+  the taxonomy, with rationales and accept/dismiss.
+- `POST /api/agent/replan` — Adaptive replanning commentary explaining impact
+  and next focus.
+
+Every AI action returns `200` with either `mode:"ai"` or `mode:"fallback"`,
+plus a secret-free `fallbackReason`. No provider configured, simulated failure,
+timeout, provider error, or invalid output all fall back to structured
+deterministic guidance — never a 5xx. A `simulateFailure` request field forces
+the fallback path without touching saved credentials.
+
+The plan response carries an input fingerprint (profile + goal + path +
+progress). The UI compares it against `GET /api/agent/status` and marks a plan
+"outdated" when the fingerprint changes.
+
+### Failure simulation
+
+The "Simulate LLM failure" checkbox forces `simulateFailure:true` on every AI
+call, exercising the fallback in one click without changing or clearing saved
+credentials.
+
+### Runtime data
+
+Agent config lives outside the codebase in the git-ignored `data/`
+directory (default `data/agent.json`):
+
+- It is **never committed, embedded in the binary, or migrated with the
+  repository**. A fresh clone starts with no agent configured.
+- `data/` is git-ignored (`git check-ignore data/agent.json` succeeds); only
+  `data/.gitignore` is tracked.
+- Written atomically (temp file + `fsync` + `os.Rename`, directory `0700`,
+  file `0600`).
+- Missing file ⇒ not configured. Corrupt or unknown-version file ⇒ not
+  configured with a safe log warning; the app still starts.
+
+### Reset
+
+Stop the service and delete `data/agent.json` to clear the AI configuration.
+
 
 ## Learning Path & Progress (B2)
 
@@ -95,4 +166,6 @@ history via `Decision: D<N>` commit trailers. D4 (unversioned runtime data
 under `data/`, with an internal schema marker) and D5 (pure gap function with
 persistent overrides) are implemented in B1; D6 (state schema v2 with skill-keyed
 progress history) and D7 (learning path as a pure function of gap + taxonomy +
-progress) are implemented in B2.
+progress) are implemented in B2. D9 (local multi-provider agent configuration
+behind a provider interface) and D10 (on-demand AI with deterministic fallback,
+mode/reason/retry, failure simulation, fingerprint) are implemented in B3.
