@@ -59,7 +59,9 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Choice:** Runtime data at `data/state.json` (overridable by flag), kept **outside version control** via `data/.gitignore`, with an internal schema marker `{"version":1,...}` so future format migrations are possible. Atomic replace, directory `0700`, file `0600`; missing file starts empty, corrupt/unknown-schema state fails startup with an actionable error instead of wiping data. The directory is never committed, embedded, or copied as part of the code deliverable, and the `Store` interface keeps the adapter replaceable by a real database.
 - **Why:** Standard-library only, zero setup, human-readable runtime state for debugging, and trivial reset by deleting one file, while preserving the "external database" mental model: a fresh clone or a moved repository starts with an empty store. Trade-off: one in-process owner, full-file rewrites, and no concurrent multi-user access — acceptable and explicitly out of scope for B1.
 - **Agent's role:** The Architect drafted the options and trade-offs; **the project author decided** to treat `data/` as an external, unversioned database and to keep the JSON schema version only as an internal migration marker.
-- **Commits:** TBD (first implementing commit carries `Decision: D4`).
+- **Commits:** `225685a` (first implementing code, carries `Decision: D4`);
+  `7bc697d` (worklog entry committed after the code because history must not
+  be rewritten; entries carry no trailer of their own).
 - **Looking back:** TBD.
 
 ### D5. Gap analysis as a pure domain function with persistent manual overrides
@@ -71,7 +73,9 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Choice:** Pure `AutomaticGap`/`EffectiveGap` in `internal/domain`: automatic = targets ∪ all ancestors − profile; effective = ((automatic ∪ added) − removed) − profile. Overrides are normalized sets (removal wins conflicts), targeting a skill clears its prior removal, and every list is ordered depth asc → name asc → ID asc.
 - **Why:** One source of truth, recomputed on every read, so profile/goal edits cannot leave stale gap data; the rule is directly unit-testable and will feed B2's path building. Trade-off: recomputation per request — negligible for a 100-node taxonomy.
 - **Agent's role:** The Architect turned the Product Owner's D-A/D-B/D-C decisions into the normative algorithm and edge cases in `workflow/b1-skill-profile-gap/SPEC.md` §7.
-- **Commits:** TBD (first implementing commit carries `Decision: D5`).
+- **Commits:** `225685a` (domain gap function, carries `Decision: D5`);
+  `f60336c` (HTTP/UI gap endpoints); `7bc697d` (worklog entry committed after
+  the code because history must not be rewritten).
 - **Looking back:** TBD.
 
 ## Anything else
