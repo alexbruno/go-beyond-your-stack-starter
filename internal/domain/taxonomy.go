@@ -61,11 +61,19 @@ type GapOverrides struct {
 	Removed []int `json:"removed"`
 }
 
+// StepProgress is the persisted completion state and optional note for one
+// skill step. It is keyed by skill ID in Profile.Progress.
+type StepProgress struct {
+	Completed bool   `json:"completed"`
+	Note      string `json:"note"` // trimmed, <= 280 runes
+}
+
 // Profile is the user's skill profile.
 type Profile struct {
-	Skills       []ProfileSkill `json:"skills"`       // may be empty, never null in JSON
-	Goal         *Goal          `json:"goal"`         // may be null
-	GapOverrides GapOverrides   `json:"gapOverrides"` // always present, arrays never null
+	Skills       []ProfileSkill       `json:"skills"`       // may be empty, never null in JSON
+	Goal         *Goal                `json:"goal"`         // may be null
+	GapOverrides GapOverrides         `json:"gapOverrides"` // always present, arrays never null
+	Progress     map[int]StepProgress `json:"progress"`     // always {}, never null
 }
 
 // Taxonomy holds the skill graph with parent/child relationships.
@@ -208,4 +216,35 @@ func (t *Taxonomy) Path(id int) ([]string, bool) {
 			return parts, false
 		}
 	}
+}
+
+// Ancestors returns the skill's ancestors from root to direct parent
+// (excluding the skill itself), cycle-safe. Returns ok=false if the skill is
+// unknown.
+func (t *Taxonomy) Ancestors(id int) ([]*Skill, bool) {
+	s := t.byID[id]
+	if s == nil {
+		return nil, false
+	}
+	var ancestors []*Skill
+	visited := make(map[int]struct{})
+	cur := id
+	for {
+		p := s.ParentID
+		if p == nil {
+			break
+		}
+		if _, ok := visited[*p]; ok {
+			break // defensive cycle
+		}
+		parent := t.byID[*p]
+		if parent == nil {
+			break
+		}
+		visited[cur] = struct{}{}
+		ancestors = append([]*Skill{parent}, ancestors...)
+		cur = *p
+		s = parent
+	}
+	return ancestors, true
 }

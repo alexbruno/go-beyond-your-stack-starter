@@ -10,10 +10,17 @@ import (
 )
 
 const (
-	stateFileVersion = 1
+	stateFileVersion = 2
 	defaultDirPerm   = 0o700
 	defaultFilePerm  = 0o600
 )
+
+// normalizeProgress ensures the progress map is non-nil (serialized as {}).
+func normalizeProgress(p *domain.Profile) {
+	if p.Progress == nil {
+		p.Progress = map[int]domain.StepProgress{}
+	}
+}
 
 // stateEnvelope is the on-disk JSON envelope (schema-versioned for future migrations).
 type stateEnvelope struct {
@@ -39,6 +46,7 @@ func (fs *FileStore) Load() (domain.Profile, error) {
 		if os.IsNotExist(err) {
 			return domain.Profile{
 				Skills:       []domain.ProfileSkill{},
+				Progress:     map[int]domain.StepProgress{},
 				GapOverrides: domain.GapOverrides{Added: []int{}, Removed: []int{}},
 			}, nil
 		}
@@ -49,7 +57,15 @@ func (fs *FileStore) Load() (domain.Profile, error) {
 	if err := json.Unmarshal(data, &env); err != nil {
 		return domain.Profile{}, fmt.Errorf("parse state %q: %w", fs.path, err)
 	}
-	if env.Version != stateFileVersion {
+
+	switch env.Version {
+	case 1:
+		// B1 compatibility: migrate v1 (no progress) with empty progress.
+		env.Profile.Progress = map[int]domain.StepProgress{}
+	case 2:
+		// Normalize progress to {} when null.
+		normalizeProgress(&env.Profile)
+	default:
 		return domain.Profile{}, fmt.Errorf("unsupported state version %d in %q (expected %d)", env.Version, fs.path, stateFileVersion)
 	}
 
@@ -74,6 +90,7 @@ func (fs *FileStore) Save(profile domain.Profile) error {
 		return fmt.Errorf("create state dir %q: %w", dir, err)
 	}
 
+	normalizeProgress(&profile)
 	env := stateEnvelope{Version: stateFileVersion, Profile: profile}
 	data, err := json.MarshalIndent(env, "", "  ")
 	if err != nil {

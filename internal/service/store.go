@@ -43,12 +43,14 @@ func cloneProfile(p domain.Profile) domain.Profile {
 	}
 	added := append([]int{}, p.GapOverrides.Added...)
 	removed := append([]int{}, p.GapOverrides.Removed...)
+	progress := make(map[int]domain.StepProgress, len(p.Progress))
+	for id, prog := range p.Progress {
+		progress[id] = prog
+	}
 	return domain.Profile{
-		Skills: skills,
-		Goal:   g,
-		GapOverrides: domain.GapOverrides{
-			Added:   added,
-			Removed: removed,
-		},
+		Skills:       skills,
+		Goal:         g,
+		GapOverrides: domain.GapOverrides{Added: added, Removed: removed},
+		Progress:     progress,
 	}
 }
