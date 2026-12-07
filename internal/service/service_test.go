@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/alexbruno/go-beyond-your-stack-starter/internal/domain"
@@ -347,6 +349,42 @@ func TestServiceUpdateStepValidation(t *testing.T) {
 	}
 }
 
+func TestServiceUpdateStepNoteTrimmedBeforeLengthCheck(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{{SkillID: 7, Level: domain.Advanced, Years: 5}},
+		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Padded 280-rune note: trimmed to fit, accepted.
+	padded280 := "   " + strings.Repeat("a", 277) + "   " // 283 raw, 277 after trim
+	if len([]rune(padded280)) != 283 {
+		t.Fatalf("test fixture setup: expected raw 283 runes, got %d", len([]rune(padded280)))
+	}
+	if _, err := svc.UpdateStep(33, true, padded280); err != nil {
+		t.Fatalf("expected padded 280-rune note accepted, got %v", err)
+	}
+	prof, _ := svc.Profile()
+	if prof.Progress[33].Note != strings.Repeat("a", 277) {
+		t.Fatalf("expected note trimmed to 277 runes, got %q", prof.Progress[33].Note)
+	}
+
+	// 281 runes after trim: rejected.
+	over281 := strings.Repeat("a", 281)
+	_, err281 := svc.UpdateStep(113, true, over281)
+	if err281 == nil {
+		t.Fatal("expected invalid_note for 281-rune note")
+	}
+	if code(err281) != "invalid_note" {
+		t.Fatalf("expected invalid_note, got %v", err281)
+	}
+}
+
 func TestServiceUpdateStepRoundTrip(t *testing.T) {
 	store := &FakeStore{}
 	tax := mustTax(t)
@@ -423,6 +461,55 @@ func TestServiceProfileDeepCopiesProgress(t *testing.T) {
 	p2, _ := svc.Profile()
 	if _, ok := p2.Progress[33]; !ok || !p2.Progress[33].Completed {
 		t.Fatal("Profile() returned aliased progress map")
+	}
+}
+
+// TestServiceConcurrentSaveProfileAndUpdateStep ensures a concurrent
+// SaveProfile cannot clobber a step completion persisted by UpdateStep
+// (regression for B1: progress read inside the lock).
+func TestServiceConcurrentSaveProfileAndUpdateStep(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Goal target Next.js(113); JavaScript(7) owned.
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{{SkillID: 7, Level: domain.Advanced, Years: 5}},
+		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
+		t.Fatal(err)
+	}
+
+	const rounds = 200
+	done := make(chan struct{})
+	var completed uint32
+	go func() {
+		defer close(done)
+		for i := 0; i < rounds; i++ {
+			if _, err := svc.UpdateStep(33, true, "racer"); err != nil {
+				t.Errorf("UpdateStep round %d: %v", i, err)
+				return
+			}
+			atomic.AddUint32(&completed, 1)
+		}
+	}()
+	go func() {
+		for i := 0; i < rounds; i++ {
+			if _, err := svc.SaveProfile([]domain.ProfileSkill{{SkillID: 7, Level: domain.Advanced, Years: 5}},
+				&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
+				t.Errorf("SaveProfile round %d: %v", i, err)
+				return
+			}
+		}
+	}()
+	<-done
+
+	prof, err := svc.Profile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !prof.Progress[33].Completed {
+		t.Fatal("completion was lost by a concurrent SaveProfile")
 	}
 }
 

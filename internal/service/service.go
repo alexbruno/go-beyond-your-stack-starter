@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/alexbruno/go-beyond-your-stack-starter/internal/domain"
 )
@@ -53,9 +54,8 @@ func (s *Service) SaveProfile(skills []domain.ProfileSkill, goal *domain.Goal) (
 	}
 
 	profile := domain.Profile{
-		Skills:   skills,
-		Goal:     goal,
-		Progress: s.profile.Progress, // preserve progress across profile saves
+		Skills: skills,
+		Goal:   goal,
 		GapOverrides: domain.GapOverrides{
 			Added:   []int{},
 			Removed: []int{},
@@ -67,6 +67,10 @@ func (s *Service) SaveProfile(skills []domain.ProfileSkill, goal *domain.Goal) (
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	// Preserve progress from the current profile (deep-copied under the lock so
+	// a concurrent UpdateStep cannot be lost). SPEC §8.5 / §9.
+	profile.Progress = cloneProgress(s.profile.Progress)
 
 	// Preserve existing overrides, clearing each target from Removed (latest intent).
 	removed := make([]int, 0, len(s.profile.GapOverrides.Removed))
@@ -224,14 +228,6 @@ func (s *Service) UpdateStep(skillID int, completed bool, note string) (domain.P
 		}
 	}
 
-	if len([]rune(note)) > domain.MaxNoteRunes {
-		return domain.PathView{}, domain.ValidationError{
-			Code:    "invalid_note",
-			Field:   "note",
-			Message: "note must be at most 280 runes",
-		}
-	}
-
 	profileSkills := make(map[int]struct{}, len(s.profile.Skills))
 	for _, sk := range s.profile.Skills {
 		profileSkills[sk.SkillID] = struct{}{}
@@ -260,6 +256,13 @@ func (s *Service) UpdateStep(skillID int, completed bool, note string) (domain.P
 	}
 
 	note = strings.TrimSpace(note)
+	if utf8.RuneCountInString(note) > domain.MaxNoteRunes {
+		return domain.PathView{}, domain.ValidationError{
+			Code:    "invalid_note",
+			Field:   "note",
+			Message: "note must be at most 280 runes",
+		}
+	}
 
 	progress := make(map[int]domain.StepProgress, len(s.profile.Progress))
 	for id, prog := range s.profile.Progress {

@@ -43,14 +43,22 @@ func cloneProfile(p domain.Profile) domain.Profile {
 	}
 	added := append([]int{}, p.GapOverrides.Added...)
 	removed := append([]int{}, p.GapOverrides.Removed...)
-	progress := make(map[int]domain.StepProgress, len(p.Progress))
-	for id, prog := range p.Progress {
-		progress[id] = prog
-	}
 	return domain.Profile{
 		Skills:       skills,
 		Goal:         g,
 		GapOverrides: domain.GapOverrides{Added: added, Removed: removed},
-		Progress:     progress,
+		Progress:     cloneProgress(p.Progress),
 	}
+}
+
+// cloneProgress returns a deep copy of a progress map. The result is never nil.
+func cloneProgress(src map[int]domain.StepProgress) map[int]domain.StepProgress {
+	if src == nil {
+		return map[int]domain.StepProgress{}
+	}
+	out := make(map[int]domain.StepProgress, len(src))
+	for id, prog := range src {
+		out[id] = prog
+	}
+	return out
 }
