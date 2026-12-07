@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"testing"
 
 	"github.com/alexbruno/go-beyond-your-stack-starter/internal/domain"
@@ -481,28 +481,36 @@ func TestServiceConcurrentSaveProfileAndUpdateStep(t *testing.T) {
 	}
 
 	const rounds = 200
-	done := make(chan struct{})
-	var completed uint32
+	var wg sync.WaitGroup
+	wg.Add(2)
+	var updateErr, saveErr error
 	go func() {
-		defer close(done)
+		defer wg.Done()
 		for i := 0; i < rounds; i++ {
 			if _, err := svc.UpdateStep(33, true, "racer"); err != nil {
-				t.Errorf("UpdateStep round %d: %v", i, err)
+				updateErr = err
 				return
 			}
-			atomic.AddUint32(&completed, 1)
 		}
 	}()
 	go func() {
+		defer wg.Done()
 		for i := 0; i < rounds; i++ {
 			if _, err := svc.SaveProfile([]domain.ProfileSkill{{SkillID: 7, Level: domain.Advanced, Years: 5}},
 				&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
-				t.Errorf("SaveProfile round %d: %v", i, err)
+				saveErr = err
 				return
 			}
 		}
 	}()
-	<-done
+	wg.Wait()
+
+	if updateErr != nil {
+		t.Fatalf("UpdateStep failed: %v", updateErr)
+	}
+	if saveErr != nil {
+		t.Fatalf("SaveProfile failed: %v", saveErr)
+	}
 
 	prof, err := svc.Profile()
 	if err != nil {
