@@ -1,75 +1,71 @@
-# Go beyond your stack  
+# Go beyond your stack — B1: Skill Profile & Gap Analysis
 
-**Build learning paths in an unfamiliar stack**
+Local learning-path service in **Go** (standard library only). It lets a user
+record a skill profile, set a goal with explicit target skills, see the
+deterministic gap, and manually refine it with persistent add/remove overrides,
+all through a minimal embedded web UI plus a JSON API.
 
-This repo contains the info to get you started with this challenge and submit your solution.
+## Prerequisites
 
-Questions go to the [#hackathon-2026](https://proxify.slack.com/archives/C0CM2646JDD) channel in the network Slack.
+- **Go ≥ 1.22** (tested with go1.27.4). No third-party dependencies — `go.mod`
+  has no `require` entries.
 
-## Your distance and stacks
+## Running
 
-Your distance (close, medium, or far) and available stacks are on your dashboard in the Proxify Hackathons app. Pick one stack for your solution and start building with it.
+From the repository root:
 
-## In this repo
+```bash
+go run ./cmd/server
+```
 
-- **`README.md`**: the one you and your agents are reading now.
-- **`skills.json`:** the skill graph, a simplified version of Proxify's skill taxonomy.
-- **`.worklog/README.md`:** the work log template.
-- **`STACK_TIERS.md`:** the stack tiers table, showing the stacks in each distance for every home stack.
+By default the service binds to `127.0.0.1:8080` (loopback only, no outbound
+network calls), loads the taxonomy from `skills.json`, and persists state to
+`data/state.json`.
 
-Clone this repo, then copy these files into your own new repository and build there. You can't push to this one. Your first commit in your own repository comes after kick-off.
+Flags:
 
-## What you need
+| Flag | Default | Purpose |
+|------|---------|---------|
+| `-addr` | `127.0.0.1:8080` | Bind address |
+| `-skills` | `skills.json` | Path to the skill taxonomy JSON |
+| `-state` | `data/state.json` | Path to the JSON state file |
 
-You need git and a coding agent signed in with your own account.
+Open `http://127.0.0.1:8080/` for the web UI, or call the JSON API directly
+(e.g. `GET /api/taxonomy`, `GET /api/profile`, `PUT /api/profile`,
+`GET /api/gap`, `PUT /api/gap/overrides`).
 
-**Never keep a secret.** No keys, tokens or `.env` values in your repo, your logs or the data your service stores.
+## Tests and quality gates
 
-## The five core capabilities of your solution
+```bash
+gofmt -l .          # must print nothing
+go vet ./...
+go test ./...
+go test -race ./...
+```
 
-All five core capabilities must be shown working on screen in your demo.
+## Runtime data model
 
-| Capability | It must |
-|---|---|
-| Skill profile | Store skills, levels, experience and goal (a role, a project or a new stack) of users. |
-| Gap analysis | List the skills missing for the goal, starting from the skill graph. Additional skills can be added or removed. |
-| Learning path | Show the path to achieve the missing skills. |
-| Progress check | Tell when a step is done, what comes next, and what happens if the path changes. |
-| Agent feature | Show how the use of LLM/agent changes the experience. |
+State lives outside the codebase in the git-ignored `data/` directory
+(default `data/state.json`), which stands in for an external managed database:
 
-Judges score every entry the same way. Your video must show the five core capabilities working. Then we score how idiomatic your code is in the stack you built in, and how well your agent feature works, including when an LLM call fails.
+- It is **never committed, embedded in the binary, or migrated with the
+  repository**. A fresh clone starts with an empty store.
+- `data/` is git-ignored (`git check-ignore data/state.json` succeeds); only
+  `data/.gitignore` is tracked.
+- The file is versioned (`{"version":1,"profile":{...}}`) and written
+  atomically (temp file + `fsync` + `os.Rename`, directory `0700`, file
+  `0600`).
+- Missing file ⇒ empty profile. Corrupt or unknown-version state ⇒ startup
+  fails with an actionable message instead of silently wiping data.
 
-## Extensions
+### Reset
 
-Done with the five core capabilities? Go further with features of your own, and show each one in your video. Extensions don't add points, but if two shortlisted entries are tied, the one with more extensions wins.
+Stop the service and delete `data/state.json` (or the whole `data/` directory).
+The next start begins with an empty profile.
 
-## Interface and running it
+## Decisions
 
-- Any interface works: API, command line or UI.
-- Your README explains how to run it locally.
-
-## Submission checklist
-
-| Item | What we need |
-|---|---|
-| Repository | A link to your code in your own public repository. |
-| README | Names the stack you built in and explains how to run the service locally. |
-| Stack | The stack you built in, entered in the submission form. |
-| Demo video | Up to 3 minutes, screen recording only. All five core capabilities running on screen. Host it anywhere (YouTube, Vimeo, Loom) and send the link. |
-| Decision log | Your main decisions and why you made them. Use the template, keep it under 200 lines, and be kind to the humans that will read it. |
-| Agent files | Your agent configuration as it lives in your repo (for example AGENTS.md, hooks, plugins, a `.claude` folder), plus any session logs your tool keeps. There's no set format. Remove paths, emails and account IDs from your logs before you submit. |
-| Git history | Keep it as it is: don't squash, rebase or force-push. |
-
-If your tool keeps no session logs, you can still submit your solution. The downside is that your agentic engineering practice will not be reviewed.
-
-## Where to submit
-
-Submit using the challenge page in the Proxify Hackathons app, **before Wed 9 Dec, 09:00 CET**. Results come on Mon 14 Dec, 12:00 CET.
-
-## Rules reminder
-
-- Solo.
-- No client code or client data in your repo, your video or your examples.
-- Your first commit comes after kick-off. Public templates, generators, libraries, plugins, and skills are fine; your own earlier code isn't, unless it's a public plugin or skill you wrote that other people already use.
-- Build in one of the stacks that was assigned based on your distance tier. Solutions built in a different stack are discarded.
-- Deadline: Wed 9 Dec, 09:00 CET.
+Architectural decisions are logged in `.worklog/README.md` and linked to git
+history via `Decision: D<N>` commit trailers. D4 (atomic versioned JSON
+persistence under `data/`) and D5 (pure gap function with persistent overrides)
+are implemented in this change.
