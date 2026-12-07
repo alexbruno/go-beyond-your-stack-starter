@@ -42,6 +42,15 @@ func (s *Service) Profile() (domain.Profile, error) {
 	return cloneProfile(s.profile), nil
 }
 
+// Snapshot returns the current profile and path under a single RLock so the
+// agent layer can build a consistent Input (profile + path + fingerprint).
+func (s *Service) Snapshot() (domain.Profile, domain.PathView, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	pv := s.pathLocked()
+	return cloneProfile(s.profile), pv, nil
+}
+
 // SaveProfile replaces skills and goal, preserving gap overrides except that
 // each target ID is removed from Removed (latest intent).
 func (s *Service) SaveProfile(skills []domain.ProfileSkill, goal *domain.Goal) (domain.Profile, error) {
