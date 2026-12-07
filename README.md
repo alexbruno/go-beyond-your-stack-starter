@@ -32,7 +32,27 @@ Flags:
 
 Open `http://127.0.0.1:8080/` for the web UI, or call the JSON API directly
 (e.g. `GET /api/taxonomy`, `GET /api/profile`, `PUT /api/profile`,
-`GET /api/gap`, `PUT /api/gap/overrides`).
+`GET /api/gap`, `PUT /api/gap/overrides`, `GET /api/path`,
+`PUT /api/path/steps/{skillId}`).
+
+## Learning Path & Progress (B2)
+
+Once a goal is set, `GET /api/path` derives an ordered learning path from the
+effective gap: one step per missing skill, ordered depth-first (ancestors
+before descendants) with each step's taxonomy path, role (`target`,
+`prerequisite`, `manual`), study focus (`foundation`/`build`), pending and
+owned prerequisites, and the next step to work on.
+
+`PUT /api/path/steps/{skillId}` marks a step complete/incomplete with an
+optional trimmed note (<= 280 runes). Progress is persisted per skill in the
+state file, survives path recalculations, and is restored when a skill returns
+to the path. Out-of-order completion is allowed; a step with pending
+prerequisites shows a non-blocking warning but is not blocked. The next step is
+the first incomplete step whose prerequisites are satisfied (owned, completed,
+or explicitly removed from the gap — a removed ancestor is waived).
+
+States: `no_goal`, `empty_gap`, `in_progress`, `complete`. Progress percentage
+is `floor(completed * 100 / total)` (0 when there are no active steps).
 
 ## Tests and quality gates
 
@@ -52,10 +72,13 @@ State lives outside the codebase in the git-ignored `data/` directory
   repository**. A fresh clone starts with an empty store.
 - `data/` is git-ignored (`git check-ignore data/state.json` succeeds); only
   `data/.gitignore` is tracked.
-- The file is schema-versioned (`{"version":1,"profile":{...}}`, an internal
-  migration marker; `data/` itself is not Git-versioned) and written
-  atomically (temp file + `fsync` + `os.Rename`, directory `0700`, file
-  `0600`).
+- The file is schema-versioned (`{"version":2,"profile":{...}}`, an internal
+  migration marker; `data/` itself is not Git-versioned). A B1 `version:1`
+  state file loads with empty progress and is migrated on the next save.
+  Written atomically (temp file + `fsync` + `os.Rename`, directory `0700`,
+  file `0600`).
+- `profile.progress` maps skill id to `{completed, note}` and is always
+  present (never null). Entries survive path recalculations and restarts.
 - Missing file ⇒ empty profile. Corrupt or unknown-schema state ⇒ startup
   fails with an actionable message instead of silently wiping data.
 
@@ -69,4 +92,6 @@ The next start begins with an empty profile.
 Architectural decisions are logged in `.worklog/README.md` and linked to git
 history via `Decision: D<N>` commit trailers. D4 (unversioned runtime data
 under `data/`, with an internal schema marker) and D5 (pure gap function with
-persistent overrides) are implemented in this change.
+persistent overrides) are implemented in B1; D6 (state schema v2 with skill-keyed
+progress history) and D7 (learning path as a pure function of gap + taxonomy +
+progress) are implemented in B2.
