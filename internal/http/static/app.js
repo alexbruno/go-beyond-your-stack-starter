@@ -6,6 +6,9 @@ const gap = { automatic: [], added: [], removed: [], effective: [] };
 let goalTargets = [];   // local target skill ids being edited
 let path = null;        // current PathView from /api/path
 let previousPath = null;// snapshot before a profile/gap mutation (adaptation banner)
+let agentConfig = { configured: false, provider: "", model: "", baseUrl: "" };
+let planFingerprint = null;      // fingerprint of the last generated AI plan
+let simulateFailure = false;     // failure toggle (not persisted)
 
 const els = {
   status: document.getElementById("status"),
@@ -21,6 +24,7 @@ const els = {
   goalDescription: document.getElementById("goal-description"),
   goalTargetSearch: document.getElementById("goal-target-search"),
   goalTargetAdd: document.getElementById("goal-target-add"),
+  goalTargetAddSuggest: document.getElementById("agent-suggest-skills"),
   goalTargets: document.getElementById("goal-targets"),
   goalTargetsJson: document.getElementById("goal-targets-json"),
   noGoalHint: document.getElementById("no-goal-hint"),
@@ -42,6 +46,47 @@ const els = {
   pathProgress: document.getElementById("path-progress"),
   pathList: document.getElementById("path-list"),
   pathNext: document.getElementById("path-next"),
+  // AI config
+  aiConfigStatus: document.getElementById("ai-config-status"),
+  agentProvider: document.getElementById("agent-provider"),
+  agentAPIKey: document.getElementById("agent-api-key"),
+  agentKeyHint: document.getElementById("agent-key-hint"),
+  agentModel: document.getElementById("agent-model"),
+  agentBaseURLGroup: document.getElementById("agent-baseurl-group"),
+  agentBaseURL: document.getElementById("agent-base-url"),
+  agentBaseURLHint: document.getElementById("agent-baseurl-hint"),
+  agentRicherBtn: document.getElementById("agent-richer-btn"),
+  agentSaveBtn: document.getElementById("agent-save-btn"),
+  agentClearBtn: document.getElementById("agent-clear-btn"),
+  agentSimulate: document.getElementById("agent-simulate-failure"),
+  // AI plan
+  agentGeneratePlan: document.getElementById("agent-generate-plan"),
+  planResult: document.getElementById("plan-result"),
+  planModeBadge: document.getElementById("plan-mode-badge"),
+  planFallbackReason: document.getElementById("plan-fallback-reason"),
+  planRetry: document.getElementById("plan-retry"),
+  planOutdated: document.getElementById("plan-outdated"),
+  planSummary: document.getElementById("plan-summary"),
+  planSteps: document.getElementById("plan-steps"),
+  planMiniProject: document.getElementById("plan-mini-project"),
+  planMasteryCheck: document.getElementById("plan-mastery-check"),
+  planNextStep: document.getElementById("plan-next-step"),
+  // AI suggestions
+  agentSuggestions: document.getElementById("agent-suggestions"),
+  suggestModeBadge: document.getElementById("suggest-mode-badge"),
+  suggestFallbackReason: document.getElementById("suggest-fallback-reason"),
+  suggestList: document.getElementById("suggest-list"),
+  suggestRetry: document.getElementById("suggest-retry"),
+  suggestDismissAll: document.getElementById("suggest-dismiss-all"),
+  // AI replan
+  agentExplainAdaptation: document.getElementById("agent-explain-adaptation"),
+  replanResult: document.getElementById("replan-result"),
+  replanModeBadge: document.getElementById("replan-mode-badge"),
+  replanFallbackReason: document.getElementById("replan-fallback-reason"),
+  replanRetry: document.getElementById("replan-retry"),
+  replanSummary: document.getElementById("replan-summary"),
+  replanImpact: document.getElementById("replan-impact"),
+  replanNextFocus: document.getElementById("replan-next-focus"),
 };
 
 function pathLabel(id) {
@@ -240,7 +285,116 @@ async function loadState() {
   previousPath = null; // fresh load: no adaptation banner
   await loadGap();
   await loadPath();
+  await loadAgentConfig();
 }
+
+async function loadAgentConfig() {
+  const res = await fetchJSON("/api/agent/status", "GET");
+  if (!res.ok) {
+    showFeedback("error", "Failed to load agent status: " + res.message);
+    return;
+  }
+  const st = res.data;
+  agentConfig = {
+    configured: !!st.configured,
+    provider: st.provider || "",
+    model: st.model || "",
+    baseUrl: st.baseUrl || "",
+  };
+  els.aiConfigStatus.textContent = agentConfig.configured
+    ? "Configured: " + escapeHtml(agentConfig.provider) + " (" + escapeHtml(agentConfig.model) + ")"
+    : "Not configured";
+
+  // Populate providers and default model from metadata.
+  els.agentProvider.innerHTML = "";
+  let defaultModel = "";
+  let richerModel = "";
+  let requiresBaseURL = false;
+  for (const p of (st.providers || [])) {
+    const opt = document.createElement("option");
+    opt.value = p.id;
+    opt.textContent = p.label + (p.requiresBaseUrl ? " (base URL required)" : "");
+    els.agentProvider.appendChild(opt);
+    if (p.id === "custom") {
+      requiresBaseURL = true;
+    }
+  }
+  // Select current provider if configured, else gemini.
+  els.agentProvider.value = agentConfig.provider || "gemini";
+  updateProviderDefaults(els.agentProvider.value);
+
+  // Model prefill.
+  els.agentModel.value = agentConfig.model || defaultModel;
+  els.agentKeyHint.textContent = agentConfig.configured
+    ? "Configured — leave blank to keep existing key"
+    : "Required";
+  els.agentAPIKey.value = ""; // never prefill
+  els.agentBaseURLGroup.classList.toggle("hidden", !requiresBaseURL);
+  els.agentBaseURL.value = agentConfig.baseUrl || "";
+  els.agentSimulate.checked = simulateFailure;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+function updateProviderDefaults(providerId) {
+  const defaults = {
+    gemini: { model: "gemini-4-hydrogen", richer: "gemini-4-neon", baseUrl: false },
+    anthropic: { model: "claude-haiku-5-5", richer: "claude-sonnet-5-5", baseUrl: false },
+    openai: { model: "gpt-6-luna", richer: "gpt-6.1-terra", baseUrl: false },
+    custom: { model: "", richer: "", baseUrl: true },
+  };
+  const d = defaults[providerId] || defaults.gemini;
+  if (!agentConfig.configured || providerId !== agentConfig.provider) {
+    els.agentModel.value = d.model;
+  }
+  els.agentBaseURLGroup.classList.toggle("hidden", !d.baseUrl);
+  els.agentRicherBtn.title = d.richer ? "Switch to richer model: " + d.richer : "";
+}
+
+async function saveAgentConfig() {
+  const provider = els.agentProvider.value;
+  const body = {
+    provider: provider,
+    apiKey: els.agentAPIKey.value,
+    model: els.agentModel.value,
+    baseUrl: els.agentBaseURLGroup.classList.contains("hidden") ? "" : els.agentBaseURL.value,
+  };
+  const res = await fetchJSON("/api/agent/config", "PUT", body);
+  if (!res.ok) {
+    showFeedback("error", res.code || res.message || "Failed to save config");
+    return;
+  }
+  agentConfig.configured = res.data.configured;
+  agentConfig.provider = res.data.provider || "";
+  agentConfig.model = res.data.model || "";
+  agentConfig.baseUrl = res.data.baseUrl || "";
+  els.aiConfigStatus.textContent = agentConfig.configured
+    ? "Configured: " + escapeHtml(agentConfig.provider) + " (" + escapeHtml(agentConfig.model) + ")"
+    : "Not configured";
+  els.agentAPIKey.value = "";
+  els.agentKeyHint.textContent = agentConfig.configured
+    ? "Configured — leave blank to keep existing key"
+    : "Required";
+  showFeedback("success", "Agent config saved");
+  await loadAgentConfig();
+}
+
+async function clearAgentConfig() {
+  const res = await fetchJSON("/api/agent/config", "DELETE");
+  if (!res.ok) {
+    showFeedback("error", res.code || res.message || "Failed to clear config");
+    return;
+  }
+  agentConfig = { configured: false, provider: "", model: "", baseUrl: "" };
+  els.aiConfigStatus.textContent = "Not configured";
+  els.agentAPIKey.value = "";
+  els.agentKeyHint.textContent = "Required";
+  showFeedback("success", "Agent config cleared");
+}
+
+
 
 async function loadGap() {
   const res = await fetchJSON("/api/gap", "GET");
@@ -471,6 +625,7 @@ async function saveOverrides(added, removed) {
   await loadGap();
   await loadPath();
   showAdaptationBanner();
+  checkPlanOutdated();
 }
 
 async function saveProfile() {
@@ -500,6 +655,7 @@ async function saveProfile() {
   await loadGap();
   await loadPath();
   showAdaptationBanner();
+  checkPlanOutdated();
 }
 
 // ---- event wiring ----
@@ -563,5 +719,154 @@ els.gapAddBtn.addEventListener("click", () => {
   showFeedback("error", "Unknown skill: " + els.gapAddSearch.value);
 });
 els.gapAddSearch.addEventListener("keypress", (e) => { if (e.key === "Enter") els.gapAddBtn.click(); });
+
+// ===== AI agent helpers =====
+
+function modeBadge(el, mode) {
+  el.textContent = mode === "ai" ? "AI-Enhanced" : "Deterministic Fallback";
+  el.className = "mode-badge " + mode;
+}
+
+function renderPlanSteps(steps) {
+  els.planSteps.innerHTML = "";
+  for (const st of steps) {
+    const li = document.createElement("li");
+    li.className = "plan-step";
+    const name = document.createElement("div");
+    name.className = "skill-name";
+    name.textContent = escapeHtml(st.skill.name) + (st.path && st.path.length ? " (" + st.path.join(" › ") + ")" : "");
+    li.appendChild(name);
+    const sf = document.createElement("p");
+    sf.textContent = "Study focus: " + escapeHtml(st.studyFocus);
+    li.appendChild(sf);
+    const ex = document.createElement("p");
+    ex.textContent = "Exercise: " + escapeHtml(st.exercise);
+    li.appendChild(ex);
+    const mc = document.createElement("p");
+    mc.textContent = "Mastery check: " + escapeHtml(st.masteryCheck);
+    li.appendChild(mc);
+    els.planSteps.appendChild(li);
+  }
+}
+
+async function generatePlan() {
+  const body = { simulateFailure: simulateFailure };
+  const res = await fetchJSON("/api/agent/plan", "POST", body);
+  if (!res.ok) {
+    showFeedback("error", res.code || res.message || "Failed to generate plan");
+    return;
+  }
+  const r = res.data;
+  els.planResult.classList.remove("hidden");
+  modeBadge(els.planModeBadge, r.mode);
+  els.planFallbackReason.textContent = r.fallbackReason || "";
+  els.planFallbackReason.style.display = r.fallbackReason ? "inline" : "none";
+  planFingerprint = r.fingerprint || null;
+  els.planSummary.textContent = r.summary || "";
+  renderPlanSteps(r.steps || []);
+  els.planMiniProject.textContent = r.miniProject || "";
+  els.planMasteryCheck.textContent = r.masteryCheck || "";
+  els.planNextStep.textContent = r.nextStepGuidance || "";
+}
+
+async function suggestSkills() {
+  const desc = els.goalDescription.value.trim();
+  const body = { goalType: els.goalType.value, description: desc, simulateFailure: simulateFailure };
+  const res = await fetchJSON("/api/agent/suggest-skills", "POST", body);
+  if (!res.ok) {
+    showFeedback("error", res.code || res.message || "Failed to suggest skills");
+    return;
+  }
+  const r = res.data;
+  els.agentSuggestions.classList.remove("hidden");
+  modeBadge(els.suggestModeBadge, r.mode);
+  els.suggestFallbackReason.textContent = r.fallbackReason || "";
+  els.suggestFallbackReason.style.display = r.fallbackReason ? "inline" : "none";
+  els.suggestList.innerHTML = "";
+  for (const s of (r.suggestions || [])) {
+    const li = document.createElement("li");
+    li.className = "tag";
+    li.textContent = escapeHtml((s.path && s.path.length ? s.path.join(" › ") : s.skill.name)) + " — " + escapeHtml(s.rationale) + " ";
+    const accept = document.createElement("button");
+    accept.type = "button";
+    accept.textContent = "Accept";
+    accept.onclick = () => {
+      if (!goalTargets.includes(s.skill.id)) goalTargets.push(s.skill.id);
+      renderGoalTargets();
+      li.remove();
+    };
+    li.appendChild(accept);
+    const dismiss = document.createElement("button");
+    dismiss.type = "button";
+    dismiss.textContent = "Dismiss";
+    dismiss.onclick = () => li.remove();
+    li.appendChild(dismiss);
+    els.suggestList.appendChild(li);
+  }
+}
+
+async function explainAdaptation() {
+  let adaptation = null;
+  if (previousPath && path) {
+    const oldIds = new Set((previousPath.steps || []).map((s) => s.skill.id));
+    const newIds = new Set((path.steps || []).map((s) => s.skill.id));
+    const added = path.steps.filter((s) => !oldIds.has(s.skill.id)).length;
+    const removed = previousPath.steps.filter((s) => !newIds.has(s.skill.id)).length;
+    const keptCompleted = path.steps.filter((s) => s.completed && oldIds.has(s.skill.id)).length;
+    const archivedCompleted = previousPath.steps.filter((s) => s.completed && !newIds.has(s.skill.id)).length;
+    adaptation = { added, removed, keptCompleted, archivedCompleted };
+  }
+  const body = { simulateFailure: simulateFailure, adaptation: adaptation };
+  const res = await fetchJSON("/api/agent/replan", "POST", body);
+  if (!res.ok) {
+    showFeedback("error", res.code || res.message || "Failed to explain adaptation");
+    return;
+  }
+  const r = res.data;
+  els.replanResult.classList.remove("hidden");
+  modeBadge(els.replanModeBadge, r.mode);
+  els.replanFallbackReason.textContent = r.fallbackReason || "";
+  els.replanFallbackReason.style.display = r.fallbackReason ? "inline" : "none";
+  els.replanSummary.textContent = r.summary || "";
+  els.replanImpact.textContent = r.impact || "";
+  els.replanNextFocus.textContent = r.nextFocus || "";
+}
+
+// Mark plan outdated when profile/goal/path changes.
+function checkPlanOutdated() {
+  if (!planFingerprint) return;
+  fetchJSON("/api/agent/status", "GET").then((res) => {
+    if (!res.ok) return;
+    const st = res.data;
+    if (st.fingerprint && st.fingerprint !== planFingerprint) {
+      els.planOutdated.classList.remove("hidden");
+    } else {
+      els.planOutdated.classList.add("hidden");
+    }
+  }).catch(() => {});
+}
+
+// ===== event wiring ====
+
+els.agentProvider.addEventListener("change", () => { updateProviderDefaults(els.agentProvider.value); });
+els.agentRicherBtn.addEventListener("click", () => {
+  const richer = {
+    gemini: "gemini-4-neon",
+    anthropic: "claude-sonnet-5-5",
+    openai: "gpt-6.1-terra",
+    custom: "",
+  }[els.agentProvider.value] || "";
+  if (richer) els.agentModel.value = richer;
+});
+els.agentSaveBtn.addEventListener("click", saveAgentConfig);
+els.agentClearBtn.addEventListener("click", clearAgentConfig);
+els.agentSimulate.addEventListener("change", () => { simulateFailure = els.agentSimulate.checked; });
+els.agentGeneratePlan.addEventListener("click", generatePlan);
+els.planRetry.addEventListener("click", generatePlan);
+els.goalTargetAddSuggest.addEventListener("click", suggestSkills);
+els.suggestRetry.addEventListener("click", suggestSkills);
+els.suggestDismissAll.addEventListener("click", () => { els.suggestList.innerHTML = ""; });
+els.agentExplainAdaptation.addEventListener("click", explainAdaptation);
+els.replanRetry.addEventListener("click", explainAdaptation);
 
 loadState().catch((err) => { showFeedback("error", "Startup failed: " + (err.message || err)); });

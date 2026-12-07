@@ -14,6 +14,59 @@
 
 <section id="feedback" class="feedback" role="alert" aria-live="polite"></section>
 
+<!-- ===== AI Configuration ===== -->
+<section id="ai-config" class="ai-section">
+  <h2>AI Agent Configuration</h2>
+  <p id="ai-config-status" class="status"></p>
+  <form id="agent-config-form" novalidate>
+    <div class="control-group">
+      <label>Provider</label>
+      <select id="agent-provider"></select>
+    </div>
+    <div class="control-group">
+      <label>API Key</label>
+      <input type="password" id="agent-api-key" placeholder="API key (never saved in browser state)" autocomplete="off">
+      <span id="agent-key-hint" class="hint"></span>
+    </div>
+    <div class="control-group">
+      <label>Model</label>
+      <input type="text" id="agent-model" placeholder="Model name">
+    </div>
+    <div class="control-group hidden" id="agent-baseurl-group">
+      <label>Base URL</label>
+      <input type="text" id="agent-base-url" placeholder="https://example.com">
+      <span id="agent-baseurl-hint" class="hint">API root; <code>/chat/completions</code> is appended.</span>
+    </div>
+    <div class="control-group">
+      <button type="button" id="agent-richer-btn">Use richer model</button>
+    </div>
+    <div class="control-group">
+      <button type="button" id="agent-save-btn">Save config</button>
+      <button type="button" id="agent-clear-btn">Clear config</button>
+    </div>
+    <div class="control-group">
+      <label><input type="checkbox" id="agent-simulate-failure"> Simulate LLM failure (this request only; credentials untouched)</label>
+    </div>
+  </form>
+</section>
+
+<!-- ===== AI Plan ===== -->
+<section id="ai-plan" class="ai-section">
+  <h2>AI Personalized Plan</h2>
+  <button id="agent-generate-plan">Generate AI Plan</button>
+  <div id="plan-result" class="ai-result hidden">
+    <span id="plan-mode-badge" class="mode-badge"></span>
+    <span id="plan-fallback-reason" class="fallback-reason"></span>
+    <button id="plan-retry">Retry</button>
+    <div id="plan-outdated" class="outdated hidden">AI plan outdated — regenerate after profile/path change.</div>
+    <h3>Summary</h3><p id="plan-summary"></p>
+    <h3>Steps</h3><ul id="plan-steps" role="list"></ul>
+    <h3>Mini-project</h3><p id="plan-mini-project"></p>
+    <h3>Mastery check</h3><p id="plan-mastery-check"></p>
+    <h3>Next step</h3><p id="plan-next-step"></p>
+  </div>
+</section>
+
 <section>
 <h2>Taxonomy</h2>
 <p>Browse and search the skill hierarchy. Paths are shown as <code>Root › Child › Grandchild</code>.</p>
@@ -58,11 +111,23 @@
 <label>Target skills</label>
 <input type="search" id="goal-target-search" placeholder="Search target skills…" aria-label="Target skill">
 <button id="goal-target-add" type="button">Add target</button>
+<button id="agent-suggest-skills" type="button">Suggest Target Skills</button>
 <div id="goal-targets" class="tag-list"></div>
 <input type="hidden" id="goal-targets-json" name="targetSkills">
 </div>
 <button type="submit">Save profile</button>
 </form>
+<div id="agent-suggestions" class="ai-section hidden">
+  <h3>Suggested target skills</h3>
+  <p id="suggest-mode-badge" class="mode-badge"></p>
+  <p id="suggest-fallback-reason" class="fallback-reason"></p>
+  <ul id="suggest-list" role="list"></ul>
+  <div class="control-group">
+    <button id="suggest-retry">Retry</button>
+    <button id="suggest-dismiss-all">Dismiss all</button>
+  </div>
+  <p class="hint">Accept adds the skill to your goal targets; it is saved when you Save profile.</p>
+</div>
 <p id="no-goal-hint" class="hint" style="display:none">No goal set yet. Set a goal above to see the gap analysis.</p>
 </section>
 
@@ -91,6 +156,17 @@
   <h2>Learning Path</h2>
   <p id="path-state" class="hint"></p>
   <div id="adaptation-banner" class="feedback" style="display:none"></div>
+  <div id="agent-replan" class="ai-section">
+    <button id="agent-explain-adaptation">Explain Adaptation</button>
+    <div id="replan-result" class="ai-result hidden">
+      <span id="replan-mode-badge" class="mode-badge"></span>
+      <span id="replan-fallback-reason" class="fallback-reason"></span>
+      <button id="replan-retry">Retry</button>
+      <h3>Summary</h3><p id="replan-summary"></p>
+      <h3>Impact</h3><p id="replan-impact"></p>
+      <h3>Next focus</h3><p id="replan-next-focus"></p>
+    </div>
+  </div>
   <div id="path-summary" class="counts" style="display:none">
     <span id="path-completed" class="count"></span>
     <span id="path-total" class="count"></span>

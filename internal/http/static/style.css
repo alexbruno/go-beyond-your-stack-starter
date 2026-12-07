@@ -57,3 +57,19 @@ code { background: #f4f4f4; padding: 1px 4px; border-radius: 3px; }
 .path-note-input { margin-left: auto; width: min(260px, 100%); }
 .next-badge { background: #2f6f4f; color: #fff; font-size: 0.75rem; font-weight: 700; padding: 2px 8px; border-radius: 10px; margin-left: 8px; white-space: nowrap; }
 .adaptation { margin-top: 8px; }
+
+/* ===== AI Agent sections ===== */
+.ai-section { margin-top: 30px; border-top: 1px solid #ccc; padding-top: 16px; }
+.ai-section h2 { margin-top: 0; }
+.ai-result { border: 1px solid #ddd; border-radius: 6px; padding: 12px 14px; margin: 10px 0; background: #fafafa; }
+.mode-badge { display: inline-block; font-size: 0.75rem; font-weight: 700; padding: 1px 7px; border-radius: 10px; margin-right: 8px; white-space: nowrap; }
+.mode-badge.ai { background: #e3f2fd; color: #1565c0; }
+.mode-badge.fallback { background: #fff3e0; color: #e65100; }
+.fallback-reason { font-size: 0.85rem; color: #8a6d1b; margin-left: 6px; }
+.outdated { font-size: 0.85rem; color: #c62828; font-weight: 600; margin: 6px 0; }
+.plan-step { margin: 6px 0; padding: 8px 10px; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+.plan-step .skill-name { font-weight: 600; }
+.plan-step p { margin: 4px 0; font-size: 0.9rem; }
+ul#plan-steps { padding-left: 20px; }
+button { margin-right: 6px; }
+.hidden { display: none !important; }
