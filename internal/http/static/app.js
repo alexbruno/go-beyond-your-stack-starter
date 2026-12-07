@@ -300,9 +300,10 @@ async function loadAgentConfig() {
     provider: st.provider || "",
     model: st.model || "",
     baseUrl: st.baseUrl || "",
+    providers: st.providers || [],
   };
   els.aiConfigStatus.textContent = agentConfig.configured
-    ? "Configured: " + escapeHtml(agentConfig.provider) + " (" + escapeHtml(agentConfig.model) + ")"
+    ? "Configured: " + agentConfig.provider + " (" + agentConfig.model + ")"
     : "Not configured";
 
   // Populate providers and default model from metadata.
@@ -310,13 +311,18 @@ async function loadAgentConfig() {
   let defaultModel = "";
   let richerModel = "";
   let requiresBaseURL = false;
-  for (const p of (st.providers || [])) {
+  for (const p of agentConfig.providers) {
     const opt = document.createElement("option");
     opt.value = p.id;
     opt.textContent = p.label + (p.requiresBaseUrl ? " (base URL required)" : "");
     els.agentProvider.appendChild(opt);
+    if (p.id === agentConfig.provider) {
+      defaultModel = p.defaultModel;
+      richerModel = p.richerModel;
+      requiresBaseURL = p.requiresBaseURL;
+    }
     if (p.id === "custom") {
-      requiresBaseURL = true;
+      requiresBaseURL = requiresBaseURL || p.requiresBaseURL;
     }
   }
   // Select current provider if configured, else gemini.
@@ -339,13 +345,20 @@ function escapeHtml(s) {
 }
 
 function updateProviderDefaults(providerId) {
-  const defaults = {
-    gemini: { model: "gemini-4-hydrogen", richer: "gemini-4-neon", baseUrl: false },
-    anthropic: { model: "claude-haiku-5-5", richer: "claude-sonnet-5-5", baseUrl: false },
-    openai: { model: "gpt-6-luna", richer: "gpt-6.1-terra", baseUrl: false },
-    custom: { model: "", richer: "", baseUrl: true },
-  };
-  const d = defaults[providerId] || defaults.gemini;
+  // Use server-provided metadata when available, with a safe hardcoded fallback.
+  const meta = agentConfig.providers.find((p) => p.id === providerId);
+  let d;
+  if (meta) {
+    d = { model: meta.defaultModel, richer: meta.richerModel, baseUrl: meta.requiresBaseUrl };
+  } else {
+    const fallback = {
+      gemini: { model: "gemini-4-hydrogen", richer: "gemini-4-neon", baseUrl: false },
+      anthropic: { model: "claude-haiku-5-5", richer: "claude-sonnet-5-5", baseUrl: false },
+      openai: { model: "gpt-6-luna", richer: "gpt-6.1-terra", baseUrl: false },
+      custom: { model: "", richer: "", baseUrl: true },
+    };
+    d = fallback[providerId] || fallback.gemini;
+  }
   if (!agentConfig.configured || providerId !== agentConfig.provider) {
     els.agentModel.value = d.model;
   }
@@ -371,7 +384,7 @@ async function saveAgentConfig() {
   agentConfig.model = res.data.model || "";
   agentConfig.baseUrl = res.data.baseUrl || "";
   els.aiConfigStatus.textContent = agentConfig.configured
-    ? "Configured: " + escapeHtml(agentConfig.provider) + " (" + escapeHtml(agentConfig.model) + ")"
+    ? "Configured: " + agentConfig.provider + " (" + agentConfig.model + ")"
     : "Not configured";
   els.agentAPIKey.value = "";
   els.agentKeyHint.textContent = agentConfig.configured
@@ -577,6 +590,7 @@ async function updateStep(id, completed, note) {
   path = res.data;
   renderPath();
   showFeedback("success", "Step updated");
+  checkPlanOutdated();
 }
 
 function showAdaptationBanner() {
@@ -734,16 +748,16 @@ function renderPlanSteps(steps) {
     li.className = "plan-step";
     const name = document.createElement("div");
     name.className = "skill-name";
-    name.textContent = escapeHtml(st.skill.name) + (st.path && st.path.length ? " (" + st.path.join(" › ") + ")" : "");
+    name.textContent = st.skill.name + (st.path && st.path.length ? " (" + st.path.join(" › ") + ")" : "");
     li.appendChild(name);
     const sf = document.createElement("p");
-    sf.textContent = "Study focus: " + escapeHtml(st.studyFocus);
+    sf.textContent = "Study focus: " + st.studyFocus;
     li.appendChild(sf);
     const ex = document.createElement("p");
-    ex.textContent = "Exercise: " + escapeHtml(st.exercise);
+    ex.textContent = "Exercise: " + st.exercise;
     li.appendChild(ex);
     const mc = document.createElement("p");
-    mc.textContent = "Mastery check: " + escapeHtml(st.masteryCheck);
+    mc.textContent = "Mastery check: " + st.masteryCheck;
     li.appendChild(mc);
     els.planSteps.appendChild(li);
   }
@@ -786,7 +800,7 @@ async function suggestSkills() {
   for (const s of (r.suggestions || [])) {
     const li = document.createElement("li");
     li.className = "tag";
-    li.textContent = escapeHtml((s.path && s.path.length ? s.path.join(" › ") : s.skill.name)) + " — " + escapeHtml(s.rationale) + " ";
+    li.textContent = (s.path && s.path.length ? s.path.join(" › ") : s.skill.name) + " — " + s.rationale + " ";
     const accept = document.createElement("button");
     accept.type = "button";
     accept.textContent = "Accept";

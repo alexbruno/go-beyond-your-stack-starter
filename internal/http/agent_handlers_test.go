@@ -138,6 +138,33 @@ func TestAgentConfigClear(t *testing.T) {
 	}
 }
 
+func TestAgentConfigTrimAndNormalize(t *testing.T) {
+	svc, tax, agentSvc := newAgentTestSuite(t)
+	mux := New(svc, tax, agentSvc)
+
+	// Padded key/model/baseUrl should be trimmed and normalized on save.
+	w := exec(mux, "PUT", "/api/agent/config", map[string]any{
+		"provider": "  custom  ",
+		"apiKey":   "  sentinel-key  ",
+		"model":    "  mock-model  ",
+		"baseUrl":  "  http://127.0.0.1:18090/v1/  ",
+	})
+	if w.Code != 200 {
+		t.Fatalf("expected 200, got %d body=%s", w.Code, w.Body.String())
+	}
+	b := bodyOf(t, w)
+	if b["configured"] != true || b["provider"] != "custom" || b["model"] != "mock-model" {
+		t.Fatalf("unexpected trimmed status: %v", b)
+	}
+	baseURL, _ := b["baseUrl"].(string)
+	if baseURL != "http://127.0.0.1:18090/v1" {
+		t.Fatalf("expected normalized baseUrl, got %q", baseURL)
+	}
+	if strings.Contains(w.Body.String(), "sentinel-key") {
+		t.Fatalf("key leaked in config response: %s", w.Body.String())
+	}
+}
+
 func TestAgentPlanFallbackNoConfig(t *testing.T) {
 	svc, tax, agentSvc := newAgentTestSuite(t)
 	mux := New(svc, tax, agentSvc)
@@ -194,6 +221,30 @@ func TestAgentReplanFallbackNoConfig(t *testing.T) {
 	b := bodyOf(t, w)
 	if b["mode"] != "fallback" || b["fallbackReason"] != "No AI provider configured" {
 		t.Fatalf("expected no-config fallback, got %v", b)
+	}
+}
+
+func TestAgentReplanWithAdaptation(t *testing.T) {
+	svc, tax, agentSvc := newAgentTestSuite(t)
+	mux := New(svc, tax, agentSvc)
+	setSpecProfile(t, mux)
+
+	// Replan with adaptation counts + simulateFailure -> fallback impact includes counts.
+	w := exec(mux, "POST", "/api/agent/replan", map[string]any{
+		"simulateFailure": true,
+		"adaptation":      map[string]any{"added": 2, "removed": 1, "keptCompleted": 1, "archivedCompleted": 1},
+	})
+	b := bodyOf(t, w)
+	if b["mode"] != "fallback" || b["fallbackReason"] != "Simulated failure — showing deterministic guidance" {
+		t.Fatalf("expected simulated fallback, got %v", b)
+	}
+	impact, ok := b["impact"].(string)
+	if !ok {
+		t.Fatalf("expected impact string, got %v", b["impact"])
+	}
+	if !strings.Contains(impact, "2 added") || !strings.Contains(impact, "1 removed") ||
+		!strings.Contains(impact, "1 completed kept") || !strings.Contains(impact, "1 archived") {
+		t.Fatalf("expected impact to include adaptation counts, got %q", impact)
 	}
 }
 

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -103,7 +104,8 @@ func (h *handlers) handleAgentConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	status, err := h.agentSvc.SaveConfig(input, cfg)
 	if err != nil {
-		if verr, ok := err.(agent.ValidationError); ok {
+		var verr agent.ValidationError
+		if errors.As(err, &verr) {
 			writeError(w, verr.Code, verr.Message)
 			return
 		}
@@ -137,10 +139,6 @@ func (h *handlers) handleAgentPlan(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeInternal(w)
 		return
-	}
-	if req.Adaptation != nil {
-		// Replan uses adaptation; plan ignores it but accepts the field.
-		_ = req.Adaptation
 	}
 	writeJSON(w, http.StatusOK, result)
 }
@@ -201,12 +199,12 @@ func (h *handlers) handleAgentReplan(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "invalid_json", "malformed request body: "+err.Error())
 		return
 	}
+	input.Adaptation = req.Adaptation
 	result, err := h.agentSvc.Replan(r.Context(), input, req.SimulateFailure)
 	if err != nil {
 		writeInternal(w)
 		return
 	}
-	_ = req.Adaptation
 	writeJSON(w, http.StatusOK, result)
 }
 

@@ -185,54 +185,82 @@ func (e ValidationError) Error() string {
 	return fmt.Sprintf("%s: %s", e.Code, e.Message)
 }
 
-// ValidateConfig checks a client-submitted config for save.
-// existingProvider/existingKey are the currently stored provider and key. An
-// empty apiKey keeps the existing key only when the provider is unchanged;
-// otherwise it is a missing_api_key error.
-func ValidateConfig(c Config, existingProvider ProviderID, existingKey string) error {
+// ValidateConfig checks and normalizes a client-submitted config for save.
+// It returns the normalized Config (trimmed model/key/base URL, default model
+// applied, key retention resolved, Custom base URL normalized). existingProvider/
+// existingKey are the currently stored provider and key. An empty apiKey keeps
+// the existing key only when the provider is unchanged; otherwise it is a
+// missing_api_key error.
+func ValidateConfig(c Config, existingProvider ProviderID, existingKey string) (Config, error) {
+	// Trim all user-supplied string fields before validation.
+	c.Provider = ProviderID(strings.TrimSpace(string(c.Provider)))
+	c.APIKey = strings.TrimSpace(c.APIKey)
+	c.Model = strings.TrimSpace(c.Model)
+	c.BaseURL = strings.TrimSpace(c.BaseURL)
+
 	if !c.Provider.IsValid() {
-		return ValidationError{Code: "invalid_provider", Field: "provider", Message: "provider must be gemini, anthropic, openai or custom"}
+		return Config{}, ValidationError{Code: "invalid_provider", Field: "provider", Message: "provider must be gemini, anthropic, openai or custom"}
 	}
 
 	// Base URL: built-ins reject a non-empty value; Custom requires a valid one.
 	if c.Provider != ProviderCustom {
-		if strings.TrimSpace(c.BaseURL) != "" {
-			return ValidationError{Code: "invalid_base_url", Field: "baseUrl", Message: "built-in providers do not accept a base URL"}
+		if c.BaseURL != "" {
+			return Config{}, ValidationError{Code: "invalid_base_url", Field: "baseUrl", Message: "built-in providers do not accept a base URL"}
 		}
 	} else {
 		if err := validateBaseURL(c.BaseURL); err != nil {
-			return err
+			return Config{}, err
+		}
+		var err error
+		c.BaseURL, err = NormalizeBaseURL(c.BaseURL)
+		if err != nil {
+			return Config{}, err
 		}
 	}
 
 	// Model: default for built-ins when empty; required for Custom.
-	model := strings.TrimSpace(c.Model)
 	if c.Provider == ProviderCustom {
-		if model == "" {
-			return ValidationError{Code: "invalid_model", Field: "model", Message: "model is required for custom provider"}
+		if c.Model == "" {
+			return Config{}, ValidationError{Code: "invalid_model", Field: "model", Message: "model is required for custom provider"}
 		}
-	} else if model == "" {
-		model = defaultModelFor(c.Provider)
+	} else if c.Model == "" {
+		c.Model = defaultModelFor(c.Provider)
 	}
 
 	// API key: empty keeps the existing key only for the same provider; otherwise missing.
-	key := strings.TrimSpace(c.APIKey)
-	if key == "" {
+	if c.APIKey == "" {
 		if c.Provider != existingProvider || existingKey == "" {
-			return ValidationError{Code: "missing_api_key", Field: "apiKey", Message: "API key is required"}
+			return Config{}, ValidationError{Code: "missing_api_key", Field: "apiKey", Message: "API key is required"}
 		}
-		// keep existing key: nothing to change
-	} else {
-		existingKey = key
+		// keep existing key
+		c.APIKey = existingKey
 	}
 
-	_ = model
-	_ = existingKey
-	return nil
+	return c, nil
+}
+
+// IsConfigured reports whether a config is valid and complete: valid provider,
+// non-empty model and API key, and (for Custom) a non-empty base URL.
+func IsConfigured(cfg Config) bool {
+	if !cfg.Provider.IsValid() {
+		return false
+	}
+	if strings.TrimSpace(cfg.APIKey) == "" || strings.TrimSpace(cfg.Model) == "" {
+		return false
+	}
+	if cfg.Provider == ProviderCustom {
+		if strings.TrimSpace(cfg.BaseURL) == "" {
+			return false
+		}
+		if err := validateBaseURL(cfg.BaseURL); err != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // validateBaseURL checks a Custom provider base URL: http/https scheme, no
-// userinfo/query/fragment, and normalizes a trailing slash.
+// userinfo/query/fragment. A path is allowed and preserved (e.g. /v1).
 func validateBaseURL(raw string) error {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -254,27 +282,34 @@ func validateBaseURL(raw string) error {
 	if u.Fragment != "" {
 		return ValidationError{Code: "invalid_base_url", Field: "baseUrl", Message: "base URL must not contain a fragment"}
 	}
-	if u.Path != "" && u.Path != "/" {
-		return ValidationError{Code: "invalid_base_url", Field: "baseUrl", Message: "base URL must not contain a path"}
-	}
 	return nil
 }
 
-// NormalizeBaseURL trims a trailing slash from a Custom base URL so the
-// /chat/completions suffix can be appended deterministically. Returns an error
-// for invalid input.
+// NormalizeBaseURL trims whitespace and a trailing slash from a Custom base
+// URL so the /chat/completions suffix can be appended deterministically. The
+// scheme, host, port, and path are preserved. Returns an error for invalid
+// input.
 func NormalizeBaseURL(raw string) (string, error) {
 	trimmed := strings.TrimSpace(raw)
 	if err := validateBaseURL(trimmed); err != nil {
 		return "", err
 	}
 	u, _ := url.Parse(trimmed)
+	scheme := u.Scheme
+	if scheme == "" {
+		scheme = "https"
+	}
 	host := u.Host
 	if u.Scheme == "" {
-		// Should not happen after validation, but be defensive.
+		// No scheme: treat the whole thing as host:port/path.
 		host = strings.TrimSuffix(trimmed, "/")
 	} else {
 		host = u.Scheme + "://" + u.Host
 	}
-	return strings.TrimSuffix(host, "/"), nil
+	// Preserve the path, trim only a trailing slash.
+	path := strings.TrimSuffix(u.Path, "/")
+	if path == "" {
+		path = "/"
+	}
+	return strings.TrimSuffix(host+path, "/"), nil
 }

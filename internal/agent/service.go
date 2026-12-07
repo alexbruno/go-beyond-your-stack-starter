@@ -73,20 +73,16 @@ func (s *Service) SaveConfig(input Input, cfg Config) (Status, error) {
 		existing, configured = Config{}, false
 	}
 	existingProvider := ProviderID("")
+	existingKey := ""
 	if configured {
 		existingProvider = existing.Provider
+		existingKey = existing.APIKey
 	}
 
-	// Apply model default for built-ins before validation.
-	if cfg.Provider != ProviderCustom && strings.TrimSpace(cfg.Model) == "" {
-		cfg.Model = defaultModelFor(cfg.Provider)
-	}
-	// Resolve effective key: empty keeps the existing key for the same provider.
-	if strings.TrimSpace(cfg.APIKey) == "" && configured && cfg.Provider == existing.Provider {
-		cfg.APIKey = existing.APIKey
-	}
-
-	if err := ValidateConfig(cfg, existingProvider, existing.APIKey); err != nil {
+	// Validate and normalize: trim fields, apply default model, key retention,
+	// and normalize Custom base URL.
+	cfg, err = ValidateConfig(cfg, existingProvider, existingKey)
+	if err != nil {
 		return Status{}, err
 	}
 	if err := s.store.Save(cfg); err != nil {
@@ -244,7 +240,9 @@ func fallbackReason(err error) string {
 		return ReasonAuth
 	case ErrTimeout:
 		return ReasonTimeout
-	case ErrRateLimit, ErrServer, ErrProvider, ErrInvalidResp:
+	case ErrInvalidResp:
+		return ReasonInvalidOutput
+	case ErrRateLimit, ErrServer, ErrProvider:
 		return ReasonRequestFailed
 	default:
 		return ReasonRequestFailed

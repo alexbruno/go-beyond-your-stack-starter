@@ -80,10 +80,16 @@ func doRequest(ctx context.Context, method, urlStr string, body io.Reader, heade
 
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) || strings.Contains(err.Error(), "timeout") {
+		// Only true deadline/context timeouts are categorized as ErrTimeout.
+		// Other network errors (connection refused, DNS failure, etc.) are
+		// ErrProvider with a generic message that leaks no details.
+		if errors.Is(err, context.DeadlineExceeded) {
 			return nil, ProviderError{Category: ErrTimeout, Message: "AI request timed out"}
 		}
-		return nil, ProviderError{Category: ErrTimeout, Message: "AI request failed: " + err.Error()}
+		if netErr, ok := err.(interface{ Timeout() bool }); ok && netErr.Timeout() {
+			return nil, ProviderError{Category: ErrTimeout, Message: "AI request timed out"}
+		}
+		return nil, ProviderError{Category: ErrProvider, Message: "AI request failed"}
 	}
 	defer resp.Body.Close()
 

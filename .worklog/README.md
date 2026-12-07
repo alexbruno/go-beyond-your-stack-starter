@@ -125,7 +125,7 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Choice:** `internal/agent` with a `Provider` interface and four adapters (Gemini, Anthropic, OpenAI, Custom OpenAI-compatible); config in `data/agent.json` (version 1, atomic write, `0600`), missing/corrupt config treated as “not configured”; a blank API key on save keeps the existing key for the same provider; status exposes only provider/model/baseUrl and provider metadata (labels, default/richer models), never the key.
 - **Why:** Standard-library only, testable with `httptest`, isolates provider wire formats, and keeps secrets out of the core state/logs/UI. Trade-off: four small adapters instead of one generic client.
 - **Agent's role:** Architect defined the provider/config contract; implementation stays with the Developer.
-- **Commits:** `691bc53` (first implementing commit carries `Decision: D9`).
+- **Commits:** `691bc53` (first implementing commit carries `Decision: D9`); `4e9d26f` (worklog entry committed after the code because history must not be rewritten).
 - **Looking back:** TBD.
 
 ### D10. On-demand AI with deterministic fallback, explicit mode/reason/retry, and failure simulation
@@ -137,7 +137,7 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Choice:** Every AI action is on-demand and always returns 200 with either `mode:"ai"` or `mode:"fallback"`; no config, simulated failure, timeout, provider error, or invalid output produces deterministic taxonomy/profile/path guidance with a secret-free `fallbackReason`; `simulateFailure` bypasses the provider without touching credentials; the plan response carries an input fingerprint (profile + goal + path + progress) and `GET /api/agent/status` exposes the current fingerprint so the UI can mark stale plans as outdated.
 - **Why:** The user is never blocked, degradation is visible and demoable in one click, and stale AI guidance is explicit. Trade-off: fallback guidance is less personalized than a live LLM.
 - **Agent's role:** Architect defined the fallback/mode/fingerprint contract; the Product Owner confirmed the three flows and the failure simulator.
-- **Commits:** `61965a1` (first implementing commit carries `Decision: D10`).
+- **Commits:** `61965a1` (first implementing commit carries `Decision: D10`); `66c0fdc` (follow-up Snapshot commit carries `Decision: D10`); `4e9d26f` (worklog entry committed after the code because history must not be rewritten).
 - **Looking back:** TBD.
 
 ## Anything else

@@ -220,6 +220,19 @@ func TestProviderTimeout(t *testing.T) {
 	}
 }
 
+func TestProviderNonTimeoutNetworkError(t *testing.T) {
+	// Start then close the server so connections are refused (not a timeout).
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"x"}}]}`))
+	}))
+	srv.Close() // closed => connection refused on next request
+
+	p := OpenAI{APIKey: sentinelKey(), Model: "m", endpoint: srv.URL}
+	if _, err := p.Generate(context.Background(), "s", "u"); err == nil || CategoryOf(err) != ErrProvider {
+		t.Fatalf("expected provider error (connection refused), got %v", err)
+	}
+}
+
 func TestProviderOversizedBody(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

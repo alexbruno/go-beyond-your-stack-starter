@@ -66,6 +66,11 @@ func (fs *FileConfigStore) Load() (Config, bool, error) {
 		return Config{}, false, nil
 	}
 
+	if !IsConfigured(env.Config) {
+		log.Printf("agent: invalid config in %q; treating as not configured", fs.path)
+		return Config{}, false, nil
+	}
+
 	return env.Config, true, nil
 }
 

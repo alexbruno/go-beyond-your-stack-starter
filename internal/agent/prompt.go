@@ -86,6 +86,13 @@ func replanUserPrompt(profile domain.Profile, path domain.PathView, adaptation *
 	if profile.Goal != nil {
 		b.WriteString(fmt.Sprintf("goal: type=%s description=%q\n", profile.Goal.Type, profile.Goal.Description))
 	}
+	b.WriteString("ACTIVE PATH STEPS:\n")
+	if len(path.Steps) == 0 {
+		b.WriteString("  (none)\n")
+	}
+	for _, st := range path.Steps {
+		b.WriteString(fmt.Sprintf("  - id=%d name=%q path=%s role=%s completed=%v note=%q\n", st.Skill.ID, st.Skill.Name, strings.Join(st.Path, " › "), st.Role, st.Completed, st.Note))
+	}
 	if adaptation != nil {
 		b.WriteString(fmt.Sprintf("adaptation: added=%d removed=%d keptCompleted=%d archivedCompleted=%d\n", adaptation.Added, adaptation.Removed, adaptation.KeptCompleted, adaptation.ArchivedCompleted))
 	} else {

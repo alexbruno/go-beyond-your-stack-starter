@@ -3,7 +3,6 @@ package agent
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -51,6 +50,7 @@ func TestValidateConfig(t *testing.T) {
 		wantCode     string
 		wantModel    string
 		wantKey      string
+		wantBaseURL  string
 		wantErr      bool
 	}{
 		{
@@ -60,10 +60,32 @@ func TestValidateConfig(t *testing.T) {
 			wantKey:   "sk-test",
 		},
 		{
-			name:      "custom valid with base url",
-			cfg:       Config{Provider: ProviderCustom, APIKey: "sk", Model: "my-model", BaseURL: "https://example.com"},
-			wantModel: "my-model",
-			wantKey:   "sk",
+			name:        "custom valid with base url",
+			cfg:         Config{Provider: ProviderCustom, APIKey: "sk", Model: "my-model", BaseURL: "https://example.com"},
+			wantModel:   "my-model",
+			wantKey:     "sk",
+			wantBaseURL: "https://example.com",
+		},
+		{
+			name:        "custom valid with path base url",
+			cfg:         Config{Provider: ProviderCustom, APIKey: "sk", Model: "my-model", BaseURL: "http://localhost:11434/v1"},
+			wantModel:   "my-model",
+			wantKey:     "sk",
+			wantBaseURL: "http://localhost:11434/v1",
+		},
+		{
+			name:        "custom valid with trailing slash stripped",
+			cfg:         Config{Provider: ProviderCustom, APIKey: "sk", Model: "my-model", BaseURL: "https://example.com/v1/"},
+			wantModel:   "my-model",
+			wantKey:     "sk",
+			wantBaseURL: "https://example.com/v1",
+		},
+		{
+			name:        "custom already suffixed",
+			cfg:         Config{Provider: ProviderCustom, APIKey: "sk", Model: "my-model", BaseURL: "https://example.com/chat/completions"},
+			wantModel:   "my-model",
+			wantKey:     "sk",
+			wantBaseURL: "https://example.com/chat/completions",
 		},
 		{
 			name:     "custom missing model",
@@ -130,11 +152,24 @@ func TestValidateConfig(t *testing.T) {
 			wantErr:  true,
 			wantCode: "invalid_provider",
 		},
+		{
+			name:      "padded model and key are trimmed",
+			cfg:       Config{Provider: ProviderGemini, APIKey: "  sk-test  ", Model: "  gemini-4-hydrogen  "},
+			wantModel: "gemini-4-hydrogen",
+			wantKey:   "sk-test",
+		},
+		{
+			name:        "padded custom base url is trimmed",
+			cfg:         Config{Provider: ProviderCustom, APIKey: "  sk  ", Model: "  m  ", BaseURL: "  https://example.com/v1  "},
+			wantModel:   "m",
+			wantKey:     "sk",
+			wantBaseURL: "https://example.com/v1",
+		},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := ValidateConfig(tc.cfg, tc.existingProv, tc.existingKey)
+			gotCfg, err := ValidateConfig(tc.cfg, tc.existingProv, tc.existingKey)
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("expected error %s, got nil", tc.wantCode)
@@ -149,19 +184,15 @@ func TestValidateConfig(t *testing.T) {
 				t.Fatalf("unexpected error: %v", err)
 			}
 			// model default applied for built-ins
-			model := strings.TrimSpace(tc.cfg.Model)
-			if model == "" && tc.cfg.Provider != ProviderCustom {
-				model = defaultModelFor(tc.cfg.Provider)
+			if gotCfg.Model != tc.wantModel {
+				t.Fatalf("expected model %q, got %q", tc.wantModel, gotCfg.Model)
 			}
-			if model != tc.wantModel {
-				t.Fatalf("expected model %q, got %q", tc.wantModel, model)
+			if gotCfg.APIKey != tc.wantKey {
+				t.Fatalf("expected key %q, got %q", tc.wantKey, gotCfg.APIKey)
 			}
-			key := strings.TrimSpace(tc.cfg.APIKey)
-			if key == "" {
-				key = tc.existingKey
-			}
-			if key != tc.wantKey {
-				t.Fatalf("expected key %q, got %q", tc.wantKey, key)
+			// base URL normalized for custom
+			if tc.cfg.Provider == ProviderCustom && gotCfg.BaseURL != tc.wantBaseURL {
+				t.Fatalf("expected baseURL %q, got %q", tc.wantBaseURL, gotCfg.BaseURL)
 			}
 		})
 	}
@@ -176,7 +207,10 @@ func TestNormalizeBaseURL(t *testing.T) {
 		{"https://example.com/", "https://example.com", false},
 		{"https://example.com", "https://example.com", false},
 		{"http://localhost:8080/", "http://localhost:8080", false},
-		{"https://example.com/chat/completions", "", true}, // path not allowed for base URL
+		{"http://localhost:11434/v1", "http://localhost:11434/v1", false},
+		{"http://localhost:11434/v1/", "http://localhost:11434/v1", false},
+		{"https://example.com/chat/completions", "https://example.com/chat/completions", false},
+		{"https://example.com/chat/completions/", "https://example.com/chat/completions", false},
 		{"https://user@example.com", "", true},
 		{"ftp://example.com", "", true},
 		{"not-a-url", "", true},
@@ -282,5 +316,23 @@ func TestFileConfigStoreCorrupt(t *testing.T) {
 	_, configured, err = store.Load()
 	if err != nil || configured {
 		t.Fatalf("unknown version should be not configured, got configured=%v err=%v", configured, err)
+	}
+
+	// empty v1 config (valid JSON, version 1, but invalid config) => not configured
+	if err := os.WriteFile(path, []byte(`{"version":1,"config":{}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, configured, err = store.Load()
+	if err != nil || configured {
+		t.Fatalf("empty v1 config should be not configured, got configured=%v err=%v", configured, err)
+	}
+
+	// invalid provider in v1 config => not configured
+	if err := os.WriteFile(path, []byte(`{"version":1,"config":{"provider":"nope","apiKey":"k","model":"m"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, configured, err = store.Load()
+	if err != nil || configured {
+		t.Fatalf("invalid provider config should be not configured, got configured=%v err=%v", configured, err)
 	}
 }
