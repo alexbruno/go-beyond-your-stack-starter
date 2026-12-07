@@ -76,7 +76,7 @@ func (h *handlers) handleProfile(w http.ResponseWriter, r *http.Request) {
 
 	p, err := h.svc.SaveProfile(req.Skills, req.Goal)
 	if err != nil {
-		if verr, ok := err.(domain.ValidationError); ok {
+		if verr, ok := domain.AsValidationError(err); ok {
 			writeError(w, verr.Code, verr.Message)
 			return
 		}
@@ -124,7 +124,7 @@ func (h *handlers) handleGapOverrides(w http.ResponseWriter, r *http.Request) {
 
 	gv, err := h.svc.SetOverrides(req.Added, req.Removed)
 	if err != nil {
-		if verr, ok := err.(domain.ValidationError); ok {
+		if verr, ok := domain.AsValidationError(err); ok {
 			writeError(w, verr.Code, verr.Message)
 			return
 		}

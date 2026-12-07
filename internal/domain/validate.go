@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -24,10 +25,20 @@ func (e ValidationError) Error() string {
 	return fmt.Sprintf("%s: %s", e.Code, e.Message)
 }
 
-// IsValidationError reports whether err is a ValidationError.
+// IsValidationError reports whether err is (or wraps) a ValidationError.
 func IsValidationError(err error) bool {
-	_, ok := err.(ValidationError)
+	_, ok := AsValidationError(err)
 	return ok
+}
+
+// AsValidationError reports whether err is (or wraps) a ValidationError and
+// returns it. Uses errors.As so wrapped validation errors are recognized.
+func AsValidationError(err error) (ValidationError, bool) {
+	var ve ValidationError
+	if errors.As(err, &ve) {
+		return ve, true
+	}
+	return ValidationError{}, false
 }
 
 func invalidf(code, field, format string, args ...any) ValidationError {
