@@ -67,6 +67,6 @@ The next start begins with an empty profile.
 ## Decisions
 
 Architectural decisions are logged in `.worklog/README.md` and linked to git
-history via `Decision: D<N>` commit trailers. D4 (schema-versioned JSON
-persistence under `data/`) and D5 (pure gap function with persistent overrides)
-are implemented in this change.
+history via `Decision: D<N>` commit trailers. D4 (unversioned runtime data
+under `data/`, with an internal schema marker) and D5 (pure gap function with
+persistent overrides) are implemented in this change.

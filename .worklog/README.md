@@ -73,9 +73,11 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Choice:** Pure `AutomaticGap`/`EffectiveGap` in `internal/domain`: automatic = targets ∪ all ancestors − profile; effective = ((automatic ∪ added) − removed) − profile. Overrides are normalized sets (removal wins conflicts), targeting a skill clears its prior removal, and every list is ordered depth asc → name asc → ID asc.
 - **Why:** One source of truth, recomputed on every read, so profile/goal edits cannot leave stale gap data; the rule is directly unit-testable and will feed B2's path building. Trade-off: recomputation per request — negligible for a 100-node taxonomy.
 - **Agent's role:** The Architect turned the Product Owner's D-A/D-B/D-C decisions into the normative algorithm and edge cases in `workflow/b1-skill-profile-gap/SPEC.md` §7.
-- **Commits:** `225685a` (domain gap function, carries `Decision: D5`);
-  `f60336c` (HTTP/UI gap endpoints); `7bc697d` (worklog entry committed after
-  the code because history must not be rewritten).
+- **Commits:** `225685a` (domain gap implementation — no `Decision: D5` trailer,
+  documented deviation); `f60336c` (HTTP/UI gap endpoints, carries `Decision: D5`);
+  D5 fix commits `10ef21e`, `ede885d`, `e6fb32d` carry `Decision: D5`;
+  `7bc697d` (worklog entry committed after the code because history must not be
+  rewritten; entries carry no trailer of their own).
 - **Looking back:** TBD.
 
 ## Anything else
