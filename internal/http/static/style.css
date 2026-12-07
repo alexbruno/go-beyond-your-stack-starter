@@ -52,6 +52,7 @@ code { background: #f4f4f4; padding: 1px 4px; border-radius: 3px; }
 .role-badge.manual { background: #fff3e0; color: #e65100; }
 .role-badge.prerequisite { background: #e8f5e9; color: #2e7d32; }
 .pending { color: #c62828; font-size: 0.85rem; font-weight: 600; margin-left: 6px; }
+.context { color: #8a6d1b; font-size: 0.85rem; font-weight: 600; margin-left: 6px; }
 .study-focus { font-size: 0.8rem; color: #666; font-style: italic; }
 .path-note-input { margin-left: auto; width: min(260px, 100%); }
 .next-badge { background: #2f6f4f; color: #fff; font-size: 0.75rem; font-weight: 700; padding: 2px 8px; border-radius: 10px; margin-left: 8px; white-space: nowrap; }

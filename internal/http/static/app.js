@@ -321,7 +321,8 @@ function renderPath() {
   els.pathState.textContent = msg;
   els.pathState.style.display = msg ? "block" : "none";
 
-  if (state === "in_progress") {
+  const showSummary = state === "in_progress" || state === "complete";
+  if (showSummary) {
     els.pathSummary.style.display = "block";
     els.pathProgress.style.display = "block";
     els.pathCompleted.textContent = "Completed: " + path.completedCount;
@@ -330,13 +331,24 @@ function renderPath() {
     els.pathProgress.value = path.percent;
     els.pathProgress.max = 100;
     renderPathSteps();
-    els.pathNext.textContent = path.nextStepId != null ? "Next step: " + path.nextStepId : "";
+    els.pathNext.textContent = nextStepLabel();
   } else {
     els.pathSummary.style.display = "none";
     els.pathProgress.style.display = "none";
     els.pathList.innerHTML = "";
     els.pathNext.textContent = "";
   }
+}
+
+// Resolve nextStepId to its step's taxonomy path label, or the skill name.
+function nextStepLabel() {
+  if (!path || path.nextStepId == null) return "";
+  for (const s of path.steps) {
+    if (s.skill.id == path.nextStepId) {
+      return "Next step: " + (s.path && s.path.length ? s.path.join(" › ") : s.skill.name);
+    }
+  }
+  return "Next step: " + path.nextStepId;
 }
 
 function renderPathSteps() {
@@ -368,6 +380,12 @@ function renderPathSteps() {
       pend.textContent = "\u26a0 pending: " + s.pendingPrerequisites.map((p) => p.name).join(", ");
       meta.appendChild(pend);
     }
+    if (s.contextPrerequisites && s.contextPrerequisites.length > 0) {
+      const ctx = document.createElement("span");
+      ctx.className = "context";
+      ctx.textContent = "outside the active gap: " + s.contextPrerequisites.map((p) => p.name).join(", ");
+      meta.appendChild(ctx);
+    }
     li.appendChild(meta);
 
     if (path.nextStepId == s.skill.id) {
@@ -381,7 +399,7 @@ function renderPathSteps() {
     cb.type = "checkbox";
     cb.checked = s.completed;
     cb.setAttribute("aria-label", "Mark " + s.skill.name + " complete");
-    cb.onchange = (function (id, completed) { return () => updateStep(id, !completed, ""); })(s.skill.id, s.completed);
+    cb.onchange = (function (id, completed, note) { return () => updateStep(id, !completed, note); })(s.skill.id, s.completed, s.note || "");
     li.appendChild(cb);
 
     const inp = document.createElement("input");
