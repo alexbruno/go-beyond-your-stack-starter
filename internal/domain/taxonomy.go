@@ -131,7 +131,7 @@ func LoadTaxonomy(path string) (*Taxonomy, error) {
 	}
 
 	sort.Slice(nodes, func(i, j int) bool {
-		if strings.ToLower(nodes[i].Name) != strings.ToLower(nodes[j].Name) {
+		if !strings.EqualFold(nodes[i].Name, nodes[j].Name) {
 			return strings.ToLower(nodes[i].Name) < strings.ToLower(nodes[j].Name)
 		}
 		return nodes[i].ID < nodes[j].ID
