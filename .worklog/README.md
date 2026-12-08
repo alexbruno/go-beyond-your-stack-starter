@@ -10,7 +10,7 @@ Record of the key architectural and engineering decisions that shaped this solut
 | Interface (API, CLI, UI, other) | Local Web UI + HTTP JSON API (served by Go via `embed.FS`) |
 | Coding agent(s) and model(s) | Antigravity CLI (Gemini); OpenCode (DeepSeek V4.1 Flash 1017, NVIDIA NemoTron 3.5 Super VL) |
 | LLM used in the agent feature | User-selected (Gemini, Anthropic, OpenAI, or any OpenAI-compatible endpoint) from git-ignored `data/agent.json`; deterministic local fallback when unset or failing |
-| Extensions built, if any | B5: Markdown export of the study plan, promote a completed step to the profile, visual skill dependency tree, Material Symbols sidebar icons |
+| Extensions built, if any | Markdown export of the study plan, promote a completed step to the profile, visual skill dependency tree |
 | Starter files | Imported from the hackathon starter repo alongside AGENTS.md and data/.gitignore for local-only runtime config |
 
 ## Decisions
