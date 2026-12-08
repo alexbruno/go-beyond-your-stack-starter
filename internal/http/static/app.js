@@ -552,6 +552,8 @@ function updateProviderDefaults(providerId) {
     els.agentModel.value = d.model;
   }
   els.agentBaseURLGroup.classList.toggle("hidden", !d.baseUrl);
+  const richerRow = els.agentRicherBtn.closest(".model-action-row") || els.agentRicherBtn;
+  richerRow.classList.toggle("hidden", !d.richer);
   els.agentRicherBtn.title = d.richer ? "Switch to richer model: " + d.richer : "";
   renderSummary();
 }
@@ -1321,13 +1323,18 @@ function renderPlanSteps(steps) {
   });
 }
 
+async function fetchAgentWithFallback(endpoint, body) {
+  const res = await fetchJSON(endpoint, "POST", body);
+  if (res.ok) return res;
+  showFeedback("error", res.message || res.code || "Request failed");
+  if (body && body.simulateFailure) return res;
+  return fetchJSON(endpoint, "POST", { ...body, simulateFailure: true });
+}
+
 async function generatePlan() {
   const body = { simulateFailure: simulateFailure };
-  const res = await fetchJSON("/api/agent/plan", "POST", body);
-  if (!res.ok) {
-    showFeedback("error", res.code || res.message || "Failed to generate plan");
-    return;
-  }
+  const res = await fetchAgentWithFallback("/api/agent/plan", body);
+  if (!res.ok) return;
   const r = res.data;
   els.replanResult.classList.add("hidden");
   els.planResult.classList.remove("hidden");
@@ -1356,11 +1363,8 @@ function removeSuggestionRow(li) {
 async function suggestSkills() {
   const desc = els.goalDescription.value.trim();
   const body = { goalType: els.goalType.value, description: desc, simulateFailure: simulateFailure };
-  const res = await fetchJSON("/api/agent/suggest-skills", "POST", body);
-  if (!res.ok) {
-    showFeedback("error", res.code || res.message || "Failed to suggest skills");
-    return;
-  }
+  const res = await fetchAgentWithFallback("/api/agent/suggest-skills", body);
+  if (!res.ok) return;
   const r = res.data;
   els.agentSuggestions.classList.remove("hidden");
   modeBadge(els.suggestModeBadge, r.mode);
@@ -1434,11 +1438,8 @@ async function explainAdaptation() {
     adaptation = { added, removed, keptCompleted, archivedCompleted };
   }
   const body = { simulateFailure: simulateFailure, adaptation: adaptation };
-  const res = await fetchJSON("/api/agent/replan", "POST", body);
-  if (!res.ok) {
-    showFeedback("error", res.code || res.message || "Failed to explain adaptation");
-    return;
-  }
+  const res = await fetchAgentWithFallback("/api/agent/replan", body);
+  if (!res.ok) return;
   const r = res.data;
   els.planResult.classList.add("hidden");
   els.replanResult.classList.remove("hidden");

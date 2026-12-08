@@ -123,8 +123,9 @@ func Run(ctx context.Context, addr string, handler http.Handler) error {
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      10 * time.Second,
-		IdleTimeout:       120 * time.Second,
+		// Must exceed the 20s AI provider timeout so deterministic fallback responses are never severed mid-flight.
+		WriteTimeout: 35 * time.Second,
+		IdleTimeout:  120 * time.Second,
 	}
 
 	go func() {
