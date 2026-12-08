@@ -826,7 +826,7 @@ async function saveOverrides(added, removed) {
 function doSaveProfile(button) {
   const type = els.goalType.value;
   const description = els.goalDescription.value.trim();
-  if (!description) { showFeedback("error", "Goal description is required"); return; }
+  if (!description) { showFeedback("error", "Goal description is required"); return false; }
   if (!profile.goal) profile.goal = { type, description, targetSkills: [] };
   profile.goal.type = type;
   profile.goal.description = description;
@@ -846,7 +846,7 @@ async function saveProfile() {
   const res = await fetchJSON("/api/profile", "PUT", { skills: profile.skills, goal });
   if (!res.ok) {
     showFeedback("error", res.message || "Failed to save profile");
-    return;
+    return false;
   }
   showFeedback("success", "Profile saved");
   Object.assign(profile, res.data);
@@ -863,6 +863,7 @@ async function saveProfile() {
   showAdaptationBanner();
   checkPlanOutdated();
   renderSummary();
+  return true;
 }
 
 async function restoreRemoved(id) {
@@ -1225,9 +1226,10 @@ function wireEvents() {
 
   const goalSaveBtn = document.getElementById("goal-save-btn");
   if (goalSaveBtn) {
-    goalSaveBtn.addEventListener("click", (e) => {
+    goalSaveBtn.addEventListener("click", async (e) => {
       e.preventDefault();
-      return doSaveProfile(goalSaveBtn);
+      const ok = await doSaveProfile(goalSaveBtn);
+      if (ok) switchStep(1); // Gap Analysis
     });
   }
 
