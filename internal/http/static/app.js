@@ -788,17 +788,40 @@ function renderGapControls() {
   }
 }
 
-function estimateHours(steps) {
+function estimateStepHours(item) {
+  if (!item) return 0;
+  let role = item.role;
+  let studyFocus = item.studyFocus;
+  if (!role) {
+    const step = path && Array.isArray(path.steps)
+      ? path.steps.find((s) => s.skill && s.skill.id === item.id)
+      : null;
+    if (step) {
+      role = step.role;
+      studyFocus = step.studyFocus;
+    } else {
+      const isTarget = profile && profile.goal && Array.isArray(profile.goal.targetSkills)
+        && profile.goal.targetSkills.includes(item.id);
+      const isManual = !isTarget && gap && Array.isArray(gap.added)
+        && gap.added.some((a) => a.id === item.id);
+      role = isTarget ? "target" : (isManual ? "manual" : "prerequisite");
+    }
+  }
+  return studyFocus === "foundation" ? 3
+    : role === "target" ? 5
+    : (role === "prerequisite" || role === "manual") ? 4
+    : 3;
+}
+
+function estimateHours(items) {
+  if (!Array.isArray(items)) return 0;
   let total = 0;
-  for (const s of steps) {
-    const sk = profile.skills.find((p) => p.skillId === s.id);
-    const isTarget = s.role === "target";
-    if (s.role === "prerequisite" || s.role === "manual") total += 4;
-    else if (isTarget) total += 5;
-    else total += 3;
+  for (const item of items) {
+    total += estimateStepHours(item);
   }
   return total;
 }
+
 async function loadPath() {
   const res = await fetchJSON("/api/path", "GET");
   if (!res.ok) {
@@ -807,6 +830,9 @@ async function loadPath() {
   }
   path = res.data;
   renderPath();
+  if (profile.goal && gap.effective && els.gapPanel && !els.gapPanel.classList.contains("hidden")) {
+    renderGapMatrix();
+  }
 }
 
 function renderPath() {
@@ -914,7 +940,7 @@ function renderPathPhases() {
         titleRow.appendChild(nb);
       }
       text.appendChild(titleRow);
-      const stepHours = s.role === "target" ? 5 : (s.role === "prerequisite" || s.role === "manual" ? 4 : 3);
+      const stepHours = estimateStepHours(s);
       const meta = document.createElement("span");
       meta.className = "path-meta";
       meta.textContent = stepHours + "h · " + s.studyFocus;
