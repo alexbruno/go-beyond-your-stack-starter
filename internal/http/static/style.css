@@ -383,6 +383,9 @@ body {
 .panel.hidden {
   display: none !important;
 }
+.hidden {
+  display: none !important;
+}
 
 /* Cards */
 .card {
@@ -558,9 +561,6 @@ input::placeholder {
 
 /* Profile rows */
 .profile-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   padding: 9px 0;
   border-bottom: 1px solid var(--line);
   font-size: 13px;
@@ -568,16 +568,38 @@ input::placeholder {
 .profile-row:last-child {
   border-bottom: 0;
 }
+.profile-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.profile-line-1 {
+  justify-content: space-between;
+}
+.profile-line-2 {
+  margin-top: 6px;
+}
 .profile-row .name {
   font-weight: 600;
-  flex: 1;
   min-width: 0;
 }
-.profile-row .level {
+.profile-row .level-text {
   color: var(--muted);
   font-size: 11.5px;
   white-space: nowrap;
 }
+.profile-row .profile-line-2 select {
+  flex: 0 0 150px;
+}
+.profile-row .profile-line-2 input[type="number"] {
+  flex: 0 0 90px;
+}
+.profile-row .profile-line-2 input[type="text"] {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Moved 'level' styling into .level-text above. */
 .empty {
   color: var(--muted);
   font-style: italic;

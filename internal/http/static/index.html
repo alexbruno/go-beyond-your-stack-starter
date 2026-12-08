@@ -52,20 +52,20 @@
       <header class="summary-strip" id="summary-strip">
         <div class="summary-metric">
           <span class="summary-label">Goal</span>
-          <span class="summary-value" id="summary-goal">No goal set</span>
+          <span class="summary-value" id="summary-goal" :text="goalText">No goal set</span>
         </div>
         <div class="summary-metric">
           <span class="summary-label">Gap</span>
-          <span class="summary-value" id="summary-gap">0 skills</span>
+          <span class="summary-value" id="summary-gap" :text="gapText">0 skills</span>
         </div>
         <div class="summary-metric progress">
           <span class="summary-label">Progress</span>
-          <span class="summary-value" id="summary-progress">0 / 0 (0%)</span>
-          <div class="summary-progress"><div id="path-progress-fill" class="summary-progress-fill"></div></div>
+          <span class="summary-value" id="summary-progress" :text="progressText">0 / 0 (0%)</span>
+          <div class="summary-progress"><div id="summary-progress-fill" class="summary-progress-fill" :style="{ width: progressValue + '%' }"></div></div>
         </div>
         <div class="summary-metric ai">
           <span class="summary-label">AI</span>
-          <span class="summary-value" id="summary-ai">Not configured</span>
+          <span class="summary-value" id="summary-ai" :text="aiText">Not configured</span>
         </div>
         <button class="summary-btn" id="summary-ai-settings">AI settings</button>
       </header>
@@ -78,7 +78,6 @@
             <p id="canvas-sub" class="canvas-sub">Shape the starting point for your learning path.</p>
           </div>
           <div class="canvas-actions">
-            <button class="btn ghost" id="summary-ai-settings-dup">AI settings</button>
             <button class="btn primary" id="goal-save-btn">Save profile</button>
           </div>
         </header>
@@ -175,7 +174,6 @@
               <span id="path-total" class="count"></span>
               <span id="path-percent" class="count"></span>
             </div>
-            <div class="summary-progress"><div class="summary-progress-fill"></div></div>
             <ul id="path-list" role="list"></ul>
             <p id="path-next" class="hint"></p>
           </section>

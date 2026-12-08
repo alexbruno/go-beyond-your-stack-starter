@@ -50,12 +50,12 @@ const els = {
   gapAddBtn: document.getElementById("gap-add-btn"),
   removedList: document.getElementById("removed-list"),
   pathState: document.getElementById("path-state"),
+  pathPanel: document.getElementById("path-panel"),
   adaptationBanner: document.getElementById("adaptation-banner"),
   pathSummary: document.getElementById("path-summary"),
   pathCompleted: document.getElementById("path-completed"),
   pathTotal: document.getElementById("path-total"),
   pathPercent: document.getElementById("path-percent"),
-  pathProgressFill: document.getElementById("path-progress-fill"),
   pathList: document.getElementById("path-list"),
   pathNext: document.getElementById("path-next"),
   // AI config
@@ -213,14 +213,33 @@ function renderProfile() {
     if (!s) continue;
     const row = document.createElement("div");
     row.className = "profile-row";
+
+    // Line 1: skill name + level text + remove.
+    const line1 = document.createElement("div");
+    line1.className = "profile-line profile-line-1";
     const name = document.createElement("span");
     name.className = "name";
     name.textContent = s.name;
-    row.appendChild(name);
-    const level = document.createElement("span");
-    level.className = "level";
-    level.textContent = sk.level + " · " + sk.years + " yrs";
-    row.appendChild(level);
+    line1.appendChild(name);
+    const levelText = document.createElement("span");
+    levelText.className = "level-text";
+    levelText.textContent = sk.level + " · " + sk.years + " yrs";
+    line1.appendChild(levelText);
+    const btnRem = document.createElement("button");
+    btnRem.type = "button";
+    btnRem.textContent = "×";
+    btnRem.className = "ghost";
+    btnRem.setAttribute("aria-label", "Remove " + s.name + " from profile");
+    btnRem.onclick = () => {
+      profile.skills = profile.skills.filter((x) => x.skillId !== sk.skillId);
+      saveProfile();
+    };
+    line1.appendChild(btnRem);
+    row.appendChild(line1);
+
+    // Line 2: level select + years + note (note flexible).
+    const line2 = document.createElement("div");
+    line2.className = "profile-line profile-line-2";
     const sel = document.createElement("select");
     sel.setAttribute("aria-label", "Level for " + s.name);
     for (const lvl of ["Beginner", "Intermediate", "Advanced"]) {
@@ -231,30 +250,22 @@ function renderProfile() {
       sel.appendChild(o);
     }
     sel.onchange = () => { sk.level = sel.value; saveProfile(); };
-    row.appendChild(sel);
+    line2.appendChild(sel);
     const inYears = document.createElement("input");
     inYears.type = "number";
     inYears.min = "0";
     inYears.value = sk.years;
     inYears.setAttribute("aria-label", "Years for " + s.name);
     inYears.onchange = () => { sk.years = Math.max(0, parseInt(inYears.value, 10) || 0); saveProfile(); };
-    row.appendChild(inYears);
+    line2.appendChild(inYears);
     const inNote = document.createElement("input");
     inNote.type = "text";
     inNote.value = sk.note;
     inNote.setAttribute("aria-label", "Note for " + s.name);
     inNote.onchange = () => { sk.note = inNote.value; saveProfile(); };
-    row.appendChild(inNote);
-    const btnRem = document.createElement("button");
-    btnRem.type = "button";
-    btnRem.textContent = "×";
-    btnRem.className = "ghost";
-    btnRem.setAttribute("aria-label", "Remove " + s.name + " from profile");
-    btnRem.onclick = () => {
-      profile.skills = profile.skills.filter((x) => x.skillId !== sk.skillId);
-      saveProfile();
-    };
-    row.appendChild(btnRem);
+    line2.appendChild(inNote);
+    row.appendChild(line2);
+
     els.profileList.appendChild(row);
   }
 }
@@ -491,7 +502,6 @@ function renderPath() {
   els.pathPanel.style.display = "block";
 
   let msg = "";
-  if (els.pathProgressFill) els.pathProgressFill.style.width = (path.percent || 0) + "%";
   switch (state) {
     case "no_goal":
       msg = "No goal set yet. Set a goal above to see your learning path.";
@@ -509,7 +519,6 @@ function renderPath() {
   const showSummary = state === "in_progress" || state === "complete";
   if (showSummary) {
     els.pathSummary.style.display = "block";
-    els.pathProgressFill.style.width = (path.percent || 0) + "%";
     els.pathCompleted.textContent = "Completed: " + path.completedCount;
     els.pathTotal.textContent = "Total: " + path.totalCount;
     els.pathPercent.textContent = "Progress: " + path.percent + "%";
@@ -857,14 +866,8 @@ function renderSummary() {
   if (lastAIMode) {
     summary.aiText += " · " + (lastAIMode === "ai" ? "AI-Enhanced" : "Deterministic Fallback");
   }
-  // Update the DOM directly so the summary strip reflects current state even
-  // when the @jsweb/ui CDN scope is unavailable. When the CDN loads,
-  // initSummaryScope() redefines renderSummary to also drive the reactive scope.
-  document.getElementById("summary-goal").textContent = summary.goalText;
-  document.getElementById("summary-gap").textContent = summary.gapText;
-  document.getElementById("summary-progress").textContent = summary.progressText;
-  document.getElementById("summary-ai").textContent = summary.aiText;
-  if (els.pathProgressFill) els.pathProgressFill.style.width = summary.progressValue + "%";
+  // The summary strip is driven entirely by @jsweb/ui :text/:style directives
+  // bound to this reactive state. No direct DOM writes here (see D11/B2).
 }
 
 function initSummaryScope() {
