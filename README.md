@@ -34,7 +34,7 @@ Flags:
 Open `http://127.0.0.1:8080/` for the web UI, or call the JSON API directly
 (e.g. `GET /api/taxonomy`, `GET /api/profile`, `PUT /api/profile`,
 `GET /api/gap`, `PUT /api/gap/overrides`, `GET /api/path`,
-`PUT /api/path/steps/{skillId}`).
+`PUT /api/path/steps/{skillId}`, `POST /api/path/steps/{skillId}/promote`).
 
 ## AI Agent Personalization (B3)
 
@@ -121,7 +121,7 @@ five core capabilities through four guided steps in the **Quiet workspace**:
    failure simulation, personalized plan, and adaptive replanning.
 
 A fixed left step rail (horizontal on narrow screens) exposes the four
-steps; the active step is a white card with an accent number. A sticky
+steps; the active step is a white card with an accent icon. A sticky
 summary strip shows the goal, effective gap count, path progress
 (`X / Y` and `%`), and AI status/mode, and updates after profile, gap,
 path, config, or AI changes. The summary strip is enhanced by the pinned
@@ -141,6 +141,46 @@ busy/success/error feedback is shown via toasts.
 
 No API key is stored in HTML/JS, echoed in responses, or written to logs;
 agent config lives only in the git-ignored `data/` directory.
+
+## Tie-Breaker Extensions (B5)
+
+Four surfaces that close the learner loop; all are client-side except the
+promotion rule, which is enforced and tested in Go.
+
+1. **Export the study plan as Markdown** — the Learning Path panel has
+   `Download .md` and `Copy Markdown`. The document is built in the browser from
+   the already-loaded profile, gap, path, and (when generated this session) the
+   AI plan, so nothing new is persisted and there is no second source of truth.
+   It contains the goal and goal type, a readiness/progress/gap summary, current
+   skills with level and years, the phased path with `- [x]`/`- [ ]` checkboxes
+   and saved study notes, and — when an AI plan exists — the active mode
+   (`AI-Enhanced` / `Deterministic Fallback`), fallback reason, strategy,
+   per-step guidance, mini-project, mastery check, and next step. Both actions
+   disable with a hint when there is no goal or no path.
+2. **Promote a completed skill to the profile** — completed path steps show
+   `Promote` while the skill is absent or `Beginner`. `POST
+   /api/path/steps/{skillId}/promote` adds it at `Intermediate` or upgrades
+   `Beginner → Intermediate` (preserving years and note), drops the id from the
+   gap overrides, persists, and returns a consistent `{profile, gap, path}`
+   snapshot that the UI applies before refreshing readiness, gap, matrix, tree,
+   path, and sidebar. Coded guards: `goal_required`, `already_promoted`,
+   `step_not_found`, `step_not_completed`. A covered Intermediate/Advanced skill
+   can never be an effective-gap step, so `already_promoted` is evaluated before
+   the step guards.
+3. **Skill dependency tree** — Gap Analysis renders goal targets, manual gap
+   skills, removed skills, and every taxonomy ancestor as a forest
+   (`role="tree"`) with per-node status: Completed in path, Matched, Partial,
+   Missing, Removed from gap. It is derived from the loaded taxonomy, gap,
+   profile, and path; no new endpoint.
+4. **Sidebar icons** — `person`, `troubleshoot`, `route`, and `auto_awesome`
+   replace the numeric prefixes (`01`–`04` in the former design), neutral when
+   inactive and indigo when active; keyboard navigation, focus, and accessible
+   names are unchanged.
+
+Export filename: `pathflow-study-plan-<slug>.md`, where the slug comes from the
+goal description (ASCII-safe, fallback `study-plan`). Exports never include an
+API key, base URL, or any other secret — only the safe mode and fallback reason
+already returned by the API.
 
 ## Learning Path & Progress (B2)
 

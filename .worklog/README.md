@@ -9,8 +9,8 @@ Record of the key architectural and engineering decisions that shaped this solut
 | Stack you built in | Go (standard library first) |
 | Interface (API, CLI, UI, other) | Local Web UI + HTTP JSON API (served by Go via `embed.FS`) |
 | Coding agent(s) and model(s) | Antigravity CLI (Gemini); OpenCode (DeepSeek V4.1 Flash 1017, NVIDIA NemoTron 3.5 Super VL) |
-| LLM used in the agent feature | TBD (configurable via git-ignored `data/`, with deterministic local fallback) |
-| Extensions built, if any | TBD |
+| LLM used in the agent feature | User-selected (Gemini, Anthropic, OpenAI, or any OpenAI-compatible endpoint) from git-ignored `data/agent.json`; deterministic local fallback when unset or failing |
+| Extensions built, if any | B5: Markdown export of the study plan, promote a completed step to the profile, visual skill dependency tree, Material Symbols sidebar icons |
 
 ## Decisions
 
@@ -24,7 +24,6 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Why:** Keeps the codebase idiomatic, minimal, and easy for reviewers to inspect and run. Trade-off: slightly more explicit HTTP plumbing compared to a full web framework.
 - **Agent's role:** Drafted and refined `AGENTS.md` together; I explicitly added my home stack (JS/TS/Node.js and frontend frameworks) so agents can bridge unfamiliar Go concepts accurately.
 - **Commits:** `624ac6a` (linked via `Decision: D1` trailer).
-- **Looking back:** TBD.
 
 ### D2. Serve the web UI directly from Go using `embed.FS` (zero build step)
 
@@ -36,7 +35,6 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Why:** Enables single-command local startup (`go run`), avoids requiring a second toolchain (Node/npm) for reviewers, and keeps all domain logic in Go. Trade-off: less out-of-the-box component tooling than a full SPA framework.
 - **Agent's role:** Asked the agent to compare embedding a static UI in Go versus using my familiar frontend frameworks and to check hackathon rules on reusing public libraries. Agreed on the zero-build `embed.FS` approach.
 - **Commits:** `624ac6a` (linked via `Decision: D2` trailer).
-- **Looking back:** TBD.
 
 ### D3. Adopt public engineering workflow skills (`alexbruno/dev-skills`)
 
@@ -48,7 +46,6 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Why:** Brings repeatable structure to unfamiliar-stack onboarding, vertical slicing, debugging, and verification while keeping the full agent setup transparent in the repository. Trade-off: adds agent configuration files to the repo, so we selectively apply only the skills relevant to each step.
 - **Agent's role:** Verified the installed skills against hackathon rules and privacy/hygiene checks (no secrets, emails, or local paths) before committing.
 - **Commits:** Linked via `Decision: D3` trailer.
-- **Looking back:** TBD.
 
 ### D4. Runtime state as an external-database simulation: unversioned `data/`, atomic JSON with a schema version
 
@@ -59,10 +56,7 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Choice:** Runtime data at `data/state.json` (overridable by flag), kept **outside version control** via `data/.gitignore`, with an internal schema marker `{"version":1,...}` so future format migrations are possible. Atomic replace, directory `0700`, file `0600`; missing file starts empty, corrupt/unknown-schema state fails startup with an actionable error instead of wiping data. The directory is never committed, embedded, or copied as part of the code deliverable, and the `Store` interface keeps the adapter replaceable by a real database.
 - **Why:** Standard-library only, zero setup, human-readable runtime state for debugging, and trivial reset by deleting one file, while preserving the "external database" mental model: a fresh clone or a moved repository starts with an empty store. Trade-off: one in-process owner, full-file rewrites, and no concurrent multi-user access — acceptable and explicitly out of scope for B1.
 - **Agent's role:** The Architect drafted the options and trade-offs; **the project author decided** to treat `data/` as an external, unversioned database and to keep the JSON schema version only as an internal migration marker.
-- **Commits:** `225685a` (first implementing code, carries `Decision: D4`);
-  `7bc697d` (worklog entry committed after the code because history must not
-  be rewritten; entries carry no trailer of their own).
-- **Looking back:** TBD.
+- **Commits:** `225685a` (first implementing code, carries `Decision: D4`); `7bc697d` (worklog entry committed after the code because history must not be rewritten).
 
 ### D5. Gap analysis as a pure domain function with persistent manual overrides
 
@@ -73,12 +67,7 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Choice:** Pure `AutomaticGap`/`EffectiveGap` in `internal/domain`: automatic = targets ∪ all ancestors − profile; effective = ((automatic ∪ added) − removed) − profile. Overrides are normalized sets (removal wins conflicts), targeting a skill clears its prior removal, and every list is ordered depth asc → name asc → ID asc.
 - **Why:** One source of truth, recomputed on every read, so profile/goal edits cannot leave stale gap data; the rule is directly unit-testable and will feed B2's path building. Trade-off: recomputation per request — negligible for a 100-node taxonomy.
 - **Agent's role:** The Architect turned the Product Owner's D-A/D-B/D-C decisions into the normative algorithm and edge cases in `workflow/b1-skill-profile-gap/SPEC.md` §7.
-- **Commits:** `225685a` (domain gap implementation — no `Decision: D5` trailer,
-  documented deviation); `f60336c` (HTTP/UI gap endpoints, carries `Decision: D5`);
-  D5 fix commits `10ef21e`, `ede885d`, `e6fb32d` carry `Decision: D5`;
-  `7bc697d` (worklog entry committed after the code because history must not be
-  rewritten; entries carry no trailer of their own).
-- **Looking back:** TBD.
+- **Commits:** `225685a` (domain gap implementation — no `Decision: D5` trailer, documented deviation); `f60336c` (HTTP/UI gap endpoints, carries `Decision: D5`); D5 fix commits `10ef21e`, `ede885d`, `e6fb32d` carry `Decision: D5`; `7bc697d` (worklog entry committed after the code because history must not be rewritten).
 
 ### D6. State schema v2 with skill-keyed progress history
 
@@ -90,7 +79,6 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Why:** Preserves completion and notes across adaptation and restart, keeps one runtime data file, and stays backward-compatible with B1 state. Trade-off: harmless stale entries for skills that never return.
 - **Agent's role:** Architect defined the v1→v2 migration and progress contract; implementation stays with the Developer.
 - **Commits:** `2d236b8` (first implementing code, carries `Decision: D6`); `005b9c6` (worklog entry committed after the code because history must not be rewritten).
-- **Looking back:** TBD.
 
 ### D7. Learning path as a pure function of gap + taxonomy + progress
 
@@ -102,7 +90,6 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Why:** One source of truth, deterministic and unit-testable, with no path drift. Trade-off: recompute per request and a small UI-side diff. Assumption A1 (removed ancestor waived) was confirmed by the Product Owner on 2026-12-07; A6 is recorded in D8.
 - **Agent's role:** Architect translated the B2 brief into the normative algorithm; implementation stays with the Developer.
 - **Commits:** `d278f12` (first implementing code, carries `Decision: D7`); `005b9c6` (worklog entry committed after the code because history must not be rewritten).
-- **Looking back:** TBD.
 
 ### D8. Out-of-path ancestors are non-blocking context
 
@@ -114,7 +101,6 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Why:** Keeps the 1:1 gap-to-step contract, avoids a dead end, and preserves the user's explicit manual choice, while target ancestors remain strict. Trade-off: a manual step can be recommended without its out-of-path prerequisites.
 - **Agent's role:** Architect surfaced the edge and options; the project author/PO chose option 1.
 - **Commits:** `d16d055` (first implementing code, carries `Decision: D8`); `24f2f98` (worklog entry committed after the code because history must not be rewritten).
-- **Looking back:** TBD.
 
 ### D9. Local multi-provider agent configuration behind a provider interface
 
@@ -126,7 +112,6 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Why:** Standard-library only, testable with `httptest`, isolates provider wire formats, and keeps secrets out of the core state/logs/UI. Trade-off: four small adapters instead of one generic client.
 - **Agent's role:** Architect defined the provider/config contract; implementation stays with the Developer.
 - **Commits:** `691bc53` (first implementing commit carries `Decision: D9`); `4e9d26f` (worklog entry committed after the code because history must not be rewritten).
-- **Looking back:** TBD.
 
 ### D10. On-demand AI with deterministic fallback, explicit mode/reason/retry, and failure simulation
 
@@ -138,7 +123,6 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Why:** The user is never blocked, degradation is visible and demoable in one click, and stale AI guidance is explicit. Trade-off: fallback guidance is less personalized than a live LLM.
 - **Agent's role:** Architect defined the fallback/mode/fingerprint contract; the Product Owner confirmed the three flows and the failure simulator.
 - **Commits:** `61965a1` (first implementing commit carries `Decision: D10`); `66c0fdc` (follow-up Snapshot commit carries `Decision: D10`); `4e9d26f` (worklog entry committed after the code because history must not be rewritten).
-- **Looking back:** TBD.
 
 ### D11. Adopt design-engineering references and `@jsweb/ui` via pinned CDN for the summary header
 
@@ -150,7 +134,6 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Why:** Honors the Product Owner's CDN choice and adds a visible reactive enhancement without a build step or a full UI rewrite. Trade-off: the summary depends on the CDN; offline UI is explicitly out of scope.
 - **Agent's role:** Architect evaluated the references and integration boundary; implementation stays with the Developer.
 - **Commits:** `2c74890` (first UI shell commit carries `Decision: D11`); `fd18dbc` (follow-up that switched the CDN to `async` + `onload`/`__initSummary` so app startup is not blocked by the CDN).
-- **Looking back:** TBD.
 
 ### D12. Adopt the Quiet workspace design concept for the demo UI
 
@@ -192,6 +175,24 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Context:** A skill owned at `Beginner` and explicitly selected as a goal target appeared as `Partial` in Gap Analysis but was excluded from `gap.effective` and the Learning Path.
 - **Choice:** In `internal/service`, exclude a `Beginner` profile skill from the "already covered" set when it is explicitly listed in `goal.TargetSkills`, so it enters the automatic/effective gap, effort estimate, AI plan, and Learning Path (while non-target `Beginner` ancestors remain `OwnedPrerequisites`).
 - **Why:** Aligns Gap Analysis (`Partial`) with Learning Path and supports intentional upskilling without breaking B1/B2 prerequisite rules.
+
+### D16. Study-plan Markdown export is built in the browser, not persisted
+- **When:** day 3 (B5) · **Area:** UI, export
+- **Context & choice:** The AI plan is session-only (D10) and the study plan is already fully described by `profile` + `gap` + `path`, so `app.js` builds the Markdown from in-memory state (`lastAIPlan` for the AI section), downloads it via a Blob and copies it via the Clipboard API with a hidden-textarea `execCommand` fallback. No endpoint, no stored copy.
+- **Why:** One source of truth and no second persistence layer; trade-off is that the Markdown layout lives in JS and must be verified in the browser rather than by a Go test.
+- **Commits:** this change (`Decision: D16`).
+
+### D17. Skill promotion is a service-layer operation, not a client profile rewrite
+- **When:** day 3 (B5) · **Area:** service, HTTP, product behavior
+- **Context & choice:** Promoting a completed step touches profile invariants (only active completed steps, never downgrade or duplicate, an owned skill cannot stay in the gap overrides, persisted atomically). `POST /api/path/steps/{skillId}/promote` in `internal/service` enforces them under one lock and returns a consistent `{profile, gap, path}` snapshot that the UI applies verbatim.
+- **Why:** Keeps the rule testable in Go and race-free instead of rebuilding the profile in the browser; the guards are `goal_required` → `already_promoted` → `step_not_found` → `step_not_completed`, with `already_promoted` first because a covered Intermediate/Advanced skill is never an effective-gap step.
+- **Commits:** this change (`Decision: D17`).
+
+### D18. Dependency tree is a client-derived view with a fixed status precedence
+- **When:** day 3 (B5) · **Area:** UI, gap analysis
+- **Context & choice:** The taxonomy, goal targets, overrides, profile, and path are already loaded, so Gap Analysis renders a nested `role="tree"` forest seeded from targets ∪ manual additions ∪ removed skills plus every taxonomy ancestor, with precedence Completed in path → Matched → Partial → Removed from gap → Missing. No new endpoint; removed precedes missing so a waiver stays visible.
+- **Why:** Ships the prerequisite hierarchy without duplicating gap rules server-side; the status function mirrors the matrix heuristics and is display-only.
+- **Commits:** this change (`Decision: D18`).
 
 ## Anything else
 
