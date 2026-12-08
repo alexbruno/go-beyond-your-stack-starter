@@ -8,7 +8,7 @@ Record of the key architectural and engineering decisions that shaped this solut
 |---|---|
 | Stack you built in | Go (standard library first) |
 | Interface (API, CLI, UI, other) | Local Web UI + HTTP JSON API (served by Go via `embed.FS`) |
-| Coding agent(s) and model(s) | Antigravity CLI (Gemini) |
+| Coding agent(s) and model(s) | Antigravity CLI (Gemini); OpenCode (DeepSeek V4.1 Flash 1017, NVIDIA NemoTron 3.5 Super VL) |
 | LLM used in the agent feature | TBD (configurable via git-ignored `data/`, with deterministic local fallback) |
 | Extensions built, if any | TBD |
 
