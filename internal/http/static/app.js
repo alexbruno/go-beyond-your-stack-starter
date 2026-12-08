@@ -491,6 +491,7 @@ function renderPath() {
   els.pathPanel.style.display = "block";
 
   let msg = "";
+  if (els.pathProgressFill) els.pathProgressFill.style.width = (path.percent || 0) + "%";
   switch (state) {
     case "no_goal":
       msg = "No goal set yet. Set a goal above to see your learning path.";
@@ -863,8 +864,7 @@ function renderSummary() {
   document.getElementById("summary-gap").textContent = summary.gapText;
   document.getElementById("summary-progress").textContent = summary.progressText;
   document.getElementById("summary-ai").textContent = summary.aiText;
-  const fill = document.getElementById("summary-progress-fill");
-  if (fill) fill.style.width = summary.progressValue + "%";
+  if (els.pathProgressFill) els.pathProgressFill.style.width = summary.progressValue + "%";
 }
 
 function initSummaryScope() {
@@ -1071,4 +1071,6 @@ function wireEvents() {
 
 // Wire up all event listeners (steps, forms, AI actions) and load state.
 wireEvents();
-loadState().catch((err) => { showFeedback("error", "Startup failed: " + (err.message || err)); });
+loadState().catch((err) => {
+    showFeedback("error", "Startup failed: " + (err.message || err));
+  });
