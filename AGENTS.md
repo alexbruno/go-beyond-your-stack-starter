@@ -17,6 +17,9 @@
 
 ---
 
+## UI Design
+- **Before building or changing UI, read `DESIGN.md`.** The approved B4 direction is the **Quiet workspace**: left step rail, sticky summary, compact data rows, one indigo accent, and no raw bulleted skill lists or generic admin-page patterns.
+
 ## Core Engineering Rules (Go Idioms & Quality)
 1. **Write idiomatic Go:**
    - Keep packages small, cohesive, and decoupled (`cmd/`, `internal/domain`, `internal/service`, `internal/agent`, `internal/storage`, `internal/http`).
