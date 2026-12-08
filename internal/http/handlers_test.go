@@ -781,3 +781,57 @@ func TestPathStepNoteValidation(t *testing.T) {
 func itoa(i int) string {
 	return fmt.Sprintf("%d", i)
 }
+
+func TestBeginnerTargetEntersGapAndPathEndToEnd(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax, nil)
+
+	// JavaScript(7) is a non-target Beginner ancestor (stays covered),
+	// Node.js(33) is a Beginner target (enters gap & path),
+	// Golang(52) is an Intermediate target (stays covered / excluded).
+	w := exec(mux, "PUT", "/api/profile", map[string]any{
+		"skills": []any{
+			map[string]any{"skillId": 7, "level": "Beginner", "years": 1, "note": ""},
+			map[string]any{"skillId": 33, "level": "Beginner", "years": 0, "note": ""},
+			map[string]any{"skillId": 52, "level": "Intermediate", "years": 2, "note": ""},
+		},
+		"goal": map[string]any{
+			"type":         "role",
+			"description":  "Level up Node.js",
+			"targetSkills": []any{33, 52},
+		},
+	})
+	if w.Code != 200 {
+		t.Fatalf("PUT /api/profile expected 200, got %d %s", w.Code, w.Body.String())
+	}
+
+	w = exec(mux, "GET", "/api/gap", nil)
+	if w.Code != 200 {
+		t.Fatalf("GET /api/gap expected 200, got %d %s", w.Code, w.Body.String())
+	}
+	gb := bodyOf(t, w)
+	if got := idsOf(gb["automatic"].([]any)); !sliceEq(got, []int{33}) {
+		t.Fatalf("expected automatic [33], got %v", got)
+	}
+	if got := idsOf(gb["effective"].([]any)); !sliceEq(got, []int{33}) {
+		t.Fatalf("expected effective [33], got %v", got)
+	}
+
+	w = exec(mux, "GET", "/api/path", nil)
+	if w.Code != 200 {
+		t.Fatalf("GET /api/path expected 200, got %d %s", w.Code, w.Body.String())
+	}
+	pb := bodyOf(t, w)
+	if pb["state"] != "in_progress" {
+		t.Fatalf("expected state in_progress, got %v", pb["state"])
+	}
+	steps := pb["steps"].([]any)
+	if len(steps) != 1 {
+		t.Fatalf("expected 1 step, got %d (%v)", len(steps), steps)
+	}
+	s0 := steps[0].(map[string]any)
+	skill := s0["skill"].(map[string]any)
+	if int(skill["id"].(float64)) != 33 || s0["role"] != "target" {
+		t.Fatalf("expected step 33 with role target, got %+v", s0)
+	}
+}

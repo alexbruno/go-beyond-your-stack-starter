@@ -185,6 +185,14 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Why:** Decouples note-taking from completion, preserves study history across restarts and path adaptations, uses stdlib only, and requires zero breaking schema migration.
 - **Agent's role:** The project author designed the interaction and timeline behavior; the Architect specified the additive v2 model/API and delegated implementation to Developer subagents.
 
+### D15. Beginner target skills enter the effective gap and learning path
+
+- **When:** day 2 (B4 follow-up)
+- **Area:** domain, gap, learning path
+- **Context:** A skill owned at `Beginner` and explicitly selected as a goal target appeared as `Partial` in Gap Analysis but was excluded from `gap.effective` and the Learning Path.
+- **Choice:** In `internal/service`, exclude a `Beginner` profile skill from the "already covered" set when it is explicitly listed in `goal.TargetSkills`, so it enters the automatic/effective gap, effort estimate, AI plan, and Learning Path (while non-target `Beginner` ancestors remain `OwnedPrerequisites`).
+- **Why:** Aligns Gap Analysis (`Partial`) with Learning Path and supports intentional upskilling without breaking B1/B2 prerequisite rules.
+
 ## Anything else
 
 - Starter files (`README.md`, `skills.json`, `STACK_TIERS.md`, `.worklog/README.md`) were imported from the hackathon starter repo alongside `AGENTS.md` and `data/.gitignore` for local-only runtime config.

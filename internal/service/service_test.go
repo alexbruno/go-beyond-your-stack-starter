@@ -747,3 +747,71 @@ func TestServiceUpdateStepPreservesNotesAndDeepCopies(t *testing.T) {
 		t.Fatal("Profile() aliased StepProgress.Notes slice")
 	}
 }
+
+func TestServiceBeginnerTargetEntersGapAndPath(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Profile:
+	// - JavaScript(7): Beginner (non-target ancestor -> stays covered)
+	// - Node.js(33): Beginner (explicitly targeted -> enters gap & path)
+	// - Golang(52): Intermediate (explicitly targeted -> excluded from gap)
+	// - Docker(13): Advanced (explicitly targeted -> excluded from gap)
+	skills := []domain.ProfileSkill{
+		{SkillID: 7, Level: domain.Beginner, Years: 1},
+		{SkillID: 33, Level: domain.Beginner, Years: 0},
+		{SkillID: 52, Level: domain.Intermediate, Years: 2},
+		{SkillID: 13, Level: domain.Advanced, Years: 4},
+	}
+	goal := &domain.Goal{
+		Type:         domain.RoleType,
+		Description:  "Upskill Node.js and consolidate backend",
+		TargetSkills: []int{33, 52, 13},
+	}
+	if _, err := svc.SaveProfile(skills, goal); err != nil {
+		t.Fatal(err)
+	}
+
+	gv, err := svc.Gap()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(gv.Automatic); !sliceEqInts(got, []int{33}) {
+		t.Fatalf("expected automatic [33], got %v", got)
+	}
+	if got := ids(gv.Effective); !sliceEqInts(got, []int{33}) {
+		t.Fatalf("expected effective [33], got %v", got)
+	}
+
+	pv, err := svc.Path()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pv.Steps) != 1 || pv.Steps[0].Skill.ID != 33 {
+		t.Fatalf("expected single path step [33], got %+v", pv.Steps)
+	}
+	if pv.Steps[0].Role != domain.RoleTarget {
+		t.Fatalf("expected step 33 role %q, got %q", domain.RoleTarget, pv.Steps[0].Role)
+	}
+
+	// Beginner target step can have notes added and be marked complete.
+	pv, err = svc.AddStepNote(33, "practice streams and event loop")
+	if err != nil {
+		t.Fatalf("AddStepNote(33): %v", err)
+	}
+	if len(pv.Steps[0].Notes) != 1 || pv.Steps[0].Notes[0].Text != "practice streams and event loop" {
+		t.Fatalf("expected note recorded on step 33, got %+v", pv.Steps[0].Notes)
+	}
+
+	pv, err = svc.UpdateStep(33, true, "upskilled to intermediate")
+	if err != nil {
+		t.Fatalf("UpdateStep(33): %v", err)
+	}
+	if pv.CompletedCount != 1 || pv.State != domain.StateComplete || !pv.Steps[0].Completed {
+		t.Fatalf("expected step 33 completed and path complete, got %+v", pv)
+	}
+}
