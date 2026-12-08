@@ -161,8 +161,8 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Choice:** Quiet workspace, chosen by the project author from an isolated prototype picker. Left step rail, sticky summary metrics, warm neutral canvas, one indigo accent, compact taxonomy rows, two-column content, clear type hierarchy, restrained motion. `DESIGN.md` records the rules and anti-patterns.
 - **Why:** It reads as a real product rather than a form, uses the screen width, keeps the five capabilities central, and is less risky than the more expressive Editorial direction. Trade-off: less visually dramatic than Editorial.
 - **Agent's role:** Architect used the `prototype`, `emil-design-eng`, `apple-design`, and `learn-taste` references; the project author chose Quiet.
-- **Commits:** `aa9b8e4` (first redesign commit carries `Decision: D12`); `fed1bac` (summary-strip DOM rendering fix); `49e81f8` (progress-bar guard and instrumentation cleanup).
-- **Looking back:** TBD.
+- **Commits:** `aa9b8e4` (first redesign commit carries `Decision: D12`); `fed1bac` (summary-strip DOM rendering fix); `49e81f8` (progress-bar guard and instrumentation cleanup); `8ff51d3` (review fixes: pathPanel, real `@jsweb/ui` directives, `.hidden`, profile rows); `abefd8b` (review fixes: wire top Save profile, per-step canvas titles, empty tag, quiet plan list).
+- **Looking back:** The Quiet direction resolved the visual rejection and the five capabilities stay central. Process note: the follow-up fix commits `8ff51d3`/`abefd8b` implement D12 but were committed without the `Decision: D12` trailer; history is preserved forward-only and future D12 work carries it. The summary strip is now genuinely driven by `@jsweb/ui` directives (no direct DOM fallback), matching D11.
 
 ## Anything else
 
