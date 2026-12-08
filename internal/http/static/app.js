@@ -1018,4 +1018,6 @@ function wireEvents() {
   }
 }
 
+// Wire up all event listeners (tabs, forms, AI actions) and load state.
+wireEvents();
 loadState().catch((err) => { showFeedback("error", "Startup failed: " + (err.message || err)); });
