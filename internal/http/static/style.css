@@ -1884,14 +1884,53 @@ button.ghost:hover,
 .step-detail-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 12px;
   flex-wrap: wrap;
+  width: 100%;
 }
 .step-save-note,
-.step-detail-actions .mark-complete {
+button.step-complete-btn,
+button.step-reopen-btn {
   padding: 7px 14px;
   font-size: 13.5px;
   line-height: 18px;
+}
+button.step-complete-btn {
+  background: var(--success-soft);
+  border-color: rgba(21, 128, 61, 0.32);
+  color: #14532d;
+  font-weight: 600;
+}
+button.step-complete-btn .material-symbols-outlined {
+  color: var(--success);
+  transition: color var(--transition-state);
+}
+button.step-complete-btn:hover {
+  background: var(--success);
+  border-color: var(--success);
+  color: #ffffff;
+}
+button.step-complete-btn:hover .material-symbols-outlined {
+  color: #ffffff;
+}
+button.step-reopen-btn {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  font-weight: 500;
+}
+button.step-reopen-btn .material-symbols-outlined {
+  color: var(--muted);
+  transition: color var(--transition-state);
+}
+button.step-reopen-btn:hover {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--text);
+}
+button.step-reopen-btn:hover .material-symbols-outlined {
+  color: var(--text);
 }
 .step-notes-empty {
   margin: 0;

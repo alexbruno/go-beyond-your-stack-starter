@@ -1014,8 +1014,15 @@ function renderPathPhases() {
 
       const mcBtn = document.createElement("button");
       mcBtn.type = "button";
-      mcBtn.className = "btn secondary mark-complete";
-      mcBtn.textContent = completed ? "Mark incomplete" : "Mark complete";
+      if (completed) {
+        mcBtn.className = "btn ghost step-reopen-btn";
+        mcBtn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">undo</span> Reopen skill';
+        mcBtn.setAttribute("aria-label", "Reopen skill: " + s.skill.name);
+      } else {
+        mcBtn.className = "btn step-complete-btn";
+        mcBtn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">check_circle</span> Complete skill';
+        mcBtn.setAttribute("aria-label", "Complete skill: " + s.skill.name);
+      }
       detailActions.appendChild(mcBtn);
 
       composer.appendChild(detailActions);
