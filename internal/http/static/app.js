@@ -10,6 +10,8 @@ let agentConfig = { configured: false, provider: "", model: "", baseUrl: "" };
 let planFingerprint = null;      // fingerprint of the last generated AI plan
 let simulateFailure = false;     // failure toggle (not persisted)
 let lastAIMode = null;           // last AI result mode: "ai" | "fallback" | null
+const expandedProfileSkills = new Set(); // skillIds whose profile editor stays open across re-renders
+let feedbackTimer = null;
 
 // @jsweb/ui reactive sidebar summary (CDN, D11/D13).
 let summaryScope = null;
@@ -136,9 +138,51 @@ function pathRoot(id) {
   return parts[0] || id;
 }
 
-function showFeedback(kind, message) {
+function clearFeedback() {
+  if (feedbackTimer) {
+    clearTimeout(feedbackTimer);
+    feedbackTimer = null;
+  }
   const fb = els.feedback;
-  fb.textContent = message;
+  fb.innerHTML = "";
+  fb.className = "toast";
+  fb.setAttribute("aria-hidden", "true");
+}
+
+function clearErrorFeedback() {
+  if (els.feedback.getAttribute("role") === "alert" && els.feedback.getAttribute("aria-hidden") === "false") {
+    clearFeedback();
+  }
+}
+
+function showFeedback(kind, message) {
+  if (!message) {
+    clearFeedback();
+    return;
+  }
+  if (feedbackTimer) {
+    clearTimeout(feedbackTimer);
+    feedbackTimer = null;
+  }
+  const fb = els.feedback;
+  fb.innerHTML = "";
+  const msgEl = document.createElement("span");
+  msgEl.className = "toast-message";
+  msgEl.textContent = message;
+  fb.appendChild(msgEl);
+
+  const dismissBtn = document.createElement("button");
+  dismissBtn.type = "button";
+  dismissBtn.className = "toast-dismiss";
+  dismissBtn.setAttribute("aria-label", "Dismiss notification");
+  const icon = document.createElement("span");
+  icon.className = "material-symbols-outlined";
+  icon.setAttribute("aria-hidden", "true");
+  icon.textContent = "close";
+  dismissBtn.appendChild(icon);
+  dismissBtn.addEventListener("click", clearFeedback);
+  fb.appendChild(dismissBtn);
+
   fb.className = "toast " + kind;
   if (kind === "error") {
     fb.setAttribute("role", "alert");
@@ -147,10 +191,9 @@ function showFeedback(kind, message) {
     fb.setAttribute("role", "status");
     fb.setAttribute("aria-live", "polite");
   }
-  fb.setAttribute("aria-hidden", message ? "false" : "true");
-  if (message && kind === "success") {
-    setTimeout(() => { showFeedback("", ""); }, 4000);
-  }
+  fb.setAttribute("aria-hidden", "false");
+  const delay = kind === "error" ? 6000 : 4000;
+  feedbackTimer = setTimeout(clearFeedback, delay);
 }
 
 async function fetchJSON(path, method, body) {
@@ -217,10 +260,16 @@ function renderTaxonomy() {
   }
 }
 
-function addProfileSkill(id) {
-  if (profile.skills.some((sk) => sk.skillId === id)) return;
+async function addProfileSkill(id) {
+  if (profile.skills.some((sk) => sk.skillId === id)) return false;
   profile.skills.push({ skillId: id, level: "Beginner", years: 0, note: "" });
-  saveProfile();
+  expandedProfileSkills.add(id);
+  const ok = await saveProfile();
+  if (ok) {
+    const sel = els.profileList.querySelector('[data-skill-id="' + id + '"] select');
+    if (sel) sel.focus();
+  }
+  return ok;
 }
 
 function skillStatusIcon(sk) {
@@ -230,6 +279,17 @@ function skillStatusIcon(sk) {
 }
 
 function renderProfile() {
+  let focusSkillId = null;
+  let focusField = null;
+  const active = document.activeElement;
+  if (active && els.profileList.contains(active) && active.dataset && active.dataset.field) {
+    const rowEl = active.closest("[data-skill-id]");
+    if (rowEl) {
+      focusSkillId = rowEl.dataset.skillId;
+      focusField = active.dataset.field;
+    }
+  }
+
   els.profileList.innerHTML = "";
   if (profile.skills.length === 0) {
     els.emptyProfile.style.display = "block";
@@ -240,9 +300,11 @@ function renderProfile() {
   for (const sk of profile.skills) {
     const s = byId[sk.skillId];
     if (!s) continue;
+    const isExpanded = expandedProfileSkills.has(sk.skillId);
     const st = skillStatusIcon(sk);
     const row = document.createElement("div");
     row.className = "profile-row";
+    row.dataset.skillId = String(sk.skillId);
 
     const line1 = document.createElement("div");
     line1.className = "profile-line profile-line-1";
@@ -260,7 +322,7 @@ function renderProfile() {
     pillBtn.type = "button";
     pillBtn.className = "level-pill";
     pillBtn.textContent = sk.level;
-    pillBtn.setAttribute("aria-expanded", "false");
+    pillBtn.setAttribute("aria-expanded", String(isExpanded));
     pillBtn.setAttribute("aria-label", "Edit " + s.name + " (" + sk.level + ")");
     line1.appendChild(pillBtn);
 
@@ -271,14 +333,23 @@ function renderProfile() {
     btnRem.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">close</span>';
     btnRem.onclick = (ev) => {
       ev.stopPropagation();
+      expandedProfileSkills.delete(sk.skillId);
       profile.skills = profile.skills.filter((x) => x.skillId !== sk.skillId);
       saveProfile();
     };
     line1.appendChild(btnRem);
 
     const line2 = document.createElement("div");
-    line2.className = "profile-line profile-line-2 hidden";
+    line2.className = "profile-line profile-line-2" + (isExpanded ? "" : " hidden");
+
+    const levelWrap = document.createElement("label");
+    levelWrap.className = "profile-field profile-field-level";
+    const levelLbl = document.createElement("span");
+    levelLbl.className = "profile-field-label";
+    levelLbl.textContent = "Level";
+    levelWrap.appendChild(levelLbl);
     const sel = document.createElement("select");
+    sel.dataset.field = "level";
     sel.setAttribute("aria-label", "Level for " + s.name);
     for (const lvl of ["Beginner", "Intermediate", "Advanced"]) {
       const o = document.createElement("option");
@@ -288,25 +359,60 @@ function renderProfile() {
       sel.appendChild(o);
     }
     sel.onchange = () => { sk.level = sel.value; saveProfile(); };
-    line2.appendChild(sel);
+    levelWrap.appendChild(sel);
+    line2.appendChild(levelWrap);
+
+    const yearsWrap = document.createElement("label");
+    yearsWrap.className = "profile-field profile-field-years";
+    const yearsLbl = document.createElement("span");
+    yearsLbl.className = "profile-field-label";
+    yearsLbl.textContent = "Years exp.";
+    yearsWrap.appendChild(yearsLbl);
     const inYears = document.createElement("input");
     inYears.type = "number";
     inYears.min = "0";
     inYears.value = sk.years;
-    inYears.setAttribute("aria-label", "Years for " + s.name);
+    inYears.dataset.field = "years";
+    inYears.setAttribute("aria-label", "Years of experience for " + s.name);
     inYears.onchange = () => { sk.years = Math.max(0, parseInt(inYears.value, 10) || 0); saveProfile(); };
-    line2.appendChild(inYears);
+    yearsWrap.appendChild(inYears);
+    line2.appendChild(yearsWrap);
+
+    const noteWrap = document.createElement("label");
+    noteWrap.className = "profile-field profile-field-note";
+    const noteLbl = document.createElement("span");
+    noteLbl.className = "profile-field-label";
+    noteLbl.textContent = "Note";
+    noteWrap.appendChild(noteLbl);
     const inNote = document.createElement("input");
     inNote.type = "text";
     inNote.value = sk.note;
     inNote.placeholder = "Note…";
+    inNote.dataset.field = "note";
     inNote.setAttribute("aria-label", "Note for " + s.name);
     inNote.onchange = () => { sk.note = inNote.value; saveProfile(); };
-    line2.appendChild(inNote);
+    noteWrap.appendChild(inNote);
+    line2.appendChild(noteWrap);
 
+    const doneBtn = document.createElement("button");
+    doneBtn.type = "button";
+    doneBtn.className = "btn ghost row-done";
+    doneBtn.textContent = "Done";
+    doneBtn.onclick = (ev) => {
+      ev.stopPropagation();
+      setExpanded(false);
+      pillBtn.focus();
+    };
+    line2.appendChild(doneBtn);
+
+    function setExpanded(open) {
+      if (open) expandedProfileSkills.add(sk.skillId);
+      else expandedProfileSkills.delete(sk.skillId);
+      line2.classList.toggle("hidden", !open);
+      pillBtn.setAttribute("aria-expanded", String(open));
+    }
     function toggleEdit() {
-      const isHidden = line2.classList.toggle("hidden");
-      pillBtn.setAttribute("aria-expanded", String(!isHidden));
+      setExpanded(!expandedProfileSkills.has(sk.skillId));
     }
     pillBtn.onclick = (ev) => {
       ev.stopPropagation();
@@ -320,6 +426,13 @@ function renderProfile() {
     row.appendChild(line2);
 
     els.profileList.appendChild(row);
+  }
+
+  if (focusSkillId && focusField) {
+    const target = els.profileList.querySelector(
+      '[data-skill-id="' + focusSkillId + '"] [data-field="' + focusField + '"]'
+    );
+    if (target) target.focus();
   }
 }
 
@@ -1275,6 +1388,213 @@ function initSteps() {
   });
 }
 
+// ===== Taxonomy combobox =====
+
+function filterTaxonomySkills(query, excludedSet) {
+  const q = (query || "").trim().toLowerCase();
+  const exact = [];
+  const prefix = [];
+  const nameHit = [];
+  const pathHit = [];
+  for (const s of taxonomy) {
+    if (excludedSet && excludedSet.has(s.id)) continue;
+    const name = s.name.toLowerCase();
+    const path = pathLabel(s.id).toLowerCase();
+    if (!q) {
+      nameHit.push(s);
+    } else if (name === q) {
+      exact.push(s);
+    } else if (name.startsWith(q)) {
+      prefix.push(s);
+    } else if (name.includes(q)) {
+      nameHit.push(s);
+    } else if (path.includes(q)) {
+      pathHit.push(s);
+    }
+  }
+  return [...exact, ...prefix, ...nameHit, ...pathHit];
+}
+
+function findTaxonomyMatch(query, excludedSet) {
+  const q = (query || "").trim().toLowerCase();
+  if (!q) return null;
+  const exact = taxonomy.find((s) => s.name.toLowerCase() === q);
+  if (exact) return exact;
+  const filtered = filterTaxonomySkills(q, excludedSet);
+  if (filtered.length > 0) return filtered[0];
+  const anyMatch = filterTaxonomySkills(q, null);
+  return anyMatch.length > 0 ? anyMatch[0] : null;
+}
+
+function attachSkillCombobox(inputEl, { excludeIds, onSelect }) {
+  if (!inputEl) return;
+  const wrap = inputEl.closest(".input-icon-wrap") || inputEl.parentElement;
+  if (!wrap) return;
+
+  const menuId = (inputEl.id || "skill-combobox") + "-listbox";
+  const menu = document.createElement("ul");
+  menu.id = menuId;
+  menu.className = "combobox-menu hidden";
+  menu.setAttribute("role", "listbox");
+  menu.setAttribute("aria-label", inputEl.getAttribute("aria-label") || "Skill suggestions");
+  wrap.appendChild(menu);
+
+  inputEl.setAttribute("role", "combobox");
+  inputEl.setAttribute("aria-autocomplete", "list");
+  inputEl.setAttribute("aria-expanded", "false");
+  inputEl.setAttribute("aria-controls", menuId);
+  inputEl.setAttribute("autocomplete", "off");
+
+  let open = false;
+  let matches = [];
+  let activeIndex = -1;
+
+  function updateActiveDescendant() {
+    const options = menu.querySelectorAll('[role="option"]');
+    options.forEach((opt, i) => {
+      const active = i === activeIndex;
+      opt.classList.toggle("active", active);
+      opt.setAttribute("aria-selected", String(active));
+      if (active) {
+        inputEl.setAttribute("aria-activedescendant", opt.id);
+        opt.scrollIntoView({ block: "nearest" });
+      }
+    });
+    if (activeIndex < 0 || activeIndex >= options.length) {
+      inputEl.removeAttribute("aria-activedescendant");
+    }
+  }
+
+  function close() {
+    open = false;
+    activeIndex = -1;
+    menu.classList.add("hidden");
+    inputEl.setAttribute("aria-expanded", "false");
+    inputEl.removeAttribute("aria-activedescendant");
+  }
+
+  function selectSkill(skill) {
+    inputEl.value = "";
+    close();
+    clearErrorFeedback();
+    onSelect(skill);
+  }
+
+  function render(highlightFirst) {
+    const excluded = new Set(excludeIds ? excludeIds() : []);
+    const q = inputEl.value.trim();
+    matches = filterTaxonomySkills(q, excluded).slice(0, 12);
+    menu.innerHTML = "";
+    activeIndex = matches.length > 0 && highlightFirst ? 0 : -1;
+
+    if (matches.length === 0) {
+      const empty = document.createElement("li");
+      empty.className = "combobox-empty";
+      empty.textContent = "No matching skills in taxonomy";
+      menu.appendChild(empty);
+    } else {
+      matches.forEach((s, idx) => {
+        const li = document.createElement("li");
+        li.id = menuId + "-opt-" + idx;
+        li.className = "combobox-option" + (idx === activeIndex ? " active" : "");
+        li.setAttribute("role", "option");
+        li.setAttribute("aria-selected", String(idx === activeIndex));
+
+        const nameEl = document.createElement("span");
+        nameEl.className = "combobox-option-name";
+        nameEl.textContent = s.name;
+        li.appendChild(nameEl);
+
+        const pathEl = document.createElement("span");
+        pathEl.className = "combobox-option-path";
+        pathEl.textContent = pathLabel(s.id);
+        li.appendChild(pathEl);
+
+        li.addEventListener("click", (e) => {
+          e.preventDefault();
+          selectSkill(s);
+        });
+        menu.appendChild(li);
+      });
+    }
+
+    open = true;
+    menu.classList.remove("hidden");
+    inputEl.setAttribute("aria-expanded", "true");
+    updateActiveDescendant();
+  }
+
+  menu.addEventListener("mousedown", (e) => {
+    // Keep focus on input so blur does not dismiss the menu before click fires.
+    e.preventDefault();
+  });
+
+  inputEl.addEventListener("focus", () => {
+    render(inputEl.value.trim() !== "");
+  });
+
+  inputEl.addEventListener("click", () => {
+    if (!open) render(inputEl.value.trim() !== "");
+  });
+
+  inputEl.addEventListener("input", () => {
+    clearErrorFeedback();
+    render(inputEl.value.trim() !== "");
+  });
+
+  inputEl.addEventListener("blur", (e) => {
+    if (e.relatedTarget && wrap.contains(e.relatedTarget)) return;
+    close();
+  });
+
+  inputEl.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      if (!open) {
+        render(true);
+      } else if (matches.length > 0) {
+        activeIndex = (activeIndex + 1) % matches.length;
+        updateActiveDescendant();
+      }
+      return;
+    }
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!open) {
+        render(true);
+      } else if (matches.length > 0) {
+        activeIndex = activeIndex <= 0 ? matches.length - 1 : activeIndex - 1;
+        updateActiveDescendant();
+      }
+      return;
+    }
+    if (e.key === "Escape") {
+      if (open) {
+        e.preventDefault();
+        close();
+      }
+      return;
+    }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const q = inputEl.value.trim();
+      if (!open) {
+        render(q !== "");
+      }
+      if (matches.length > 0 && (activeIndex >= 0 || q !== "")) {
+        const chosen = matches[activeIndex >= 0 ? activeIndex : 0];
+        selectSkill(chosen);
+      }
+    }
+  });
+
+  document.addEventListener("click", (e) => {
+    if (open && !wrap.contains(e.target)) {
+      close();
+    }
+  });
+}
+
 // ===== event wiring ====
 
 function wireEvents() {
@@ -1291,13 +1611,18 @@ function wireEvents() {
     }
   });
 
+  attachSkillCombobox(els.addSkillSearch, {
+    excludeIds: () => profile.skills.map((sk) => sk.skillId),
+    onSelect: (s) => withBusy(els.addSkillBtn, "Adding…", () => addProfileSkill(s.id))(),
+  });
+
   function addSkillFromInput() {
-    const q = els.addSkillSearch.value.trim().toLowerCase();
-    if (!q) return;
-    const exact = taxonomy.find((s) => s.name.toLowerCase() === q);
-    const match = exact || taxonomy.find((s) => s.name.toLowerCase().includes(q));
+    const raw = els.addSkillSearch.value.trim();
+    if (!raw) return;
+    const excluded = new Set(profile.skills.map((sk) => sk.skillId));
+    const match = findTaxonomyMatch(raw, excluded);
     if (!match) { showFeedback("error", "Unknown skill: " + els.addSkillSearch.value); return; }
-    if (profile.skills.some((sk) => sk.skillId === match.id)) {
+    if (excluded.has(match.id)) {
       showFeedback("error", match.name + " is already in your profile");
       return;
     }
@@ -1305,21 +1630,29 @@ function wireEvents() {
     return withBusy(els.addSkillBtn, "Adding…", () => addProfileSkill(match.id))();
   }
   els.addSkillBtn.addEventListener("click", addSkillFromInput);
-  els.addSkillSearch.addEventListener("keypress", (e) => { if (e.key === "Enter") addSkillFromInput(); });
+
+  attachSkillCombobox(els.goalTargetSearch, {
+    excludeIds: () => goalTargets,
+    onSelect: (s) => {
+      if (!goalTargets.includes(s.id)) goalTargets.push(s.id);
+      renderGoalTargets();
+    },
+  });
 
   els.goalTargetAdd.addEventListener("click", () => {
-    const q = els.goalTargetSearch.value.trim().toLowerCase();
-    for (const s of taxonomy) {
-      if (s.name.toLowerCase() === q) {
-        if (!goalTargets.includes(s.id)) goalTargets.push(s.id);
-        els.goalTargetSearch.value = "";
-        renderGoalTargets();
-        return;
-      }
+    const raw = els.goalTargetSearch.value.trim();
+    if (!raw) return;
+    const excluded = new Set(goalTargets);
+    const match = findTaxonomyMatch(raw, excluded);
+    if (!match) { showFeedback("error", "Unknown skill: " + els.goalTargetSearch.value); return; }
+    if (excluded.has(match.id)) {
+      showFeedback("error", match.name + " is already a target");
+      return;
     }
-    showFeedback("error", "Unknown skill: " + els.goalTargetSearch.value);
+    goalTargets.push(match.id);
+    els.goalTargetSearch.value = "";
+    renderGoalTargets();
   });
-  els.goalTargetSearch.addEventListener("keypress", (e) => { if (e.key === "Enter") els.goalTargetAdd.click(); });
 
   els.goalTypeRole.addEventListener("click", () => { setGoalType("role"); });
   els.goalTypeProject.addEventListener("click", () => { setGoalType("project"); });
@@ -1342,23 +1675,32 @@ function wireEvents() {
     });
   }
 
-  els.gapAddBtn.addEventListener("click", () => {
-    const q = els.gapAddSearch.value.trim().toLowerCase();
-    for (const s of taxonomy) {
-      if (s.name.toLowerCase() === q) {
-        if (profile.skills.some((sk) => sk.skillId === s.id)) {
-          showFeedback("error", s.name + " is already in your profile");
-        } else {
-          els.gapAddSearch.value = "";
-          return withBusy(els.gapAddBtn, "Adding…", () => addToGap(s.id))();
-        }
-        els.gapAddSearch.value = "";
-        return;
-      }
-    }
-    showFeedback("error", "Unknown skill: " + els.gapAddSearch.value);
+  attachSkillCombobox(els.gapAddSearch, {
+    excludeIds: () => [...profile.skills.map((sk) => sk.skillId), ...gap.effective.map((s) => s.id)],
+    onSelect: (s) => withBusy(els.gapAddBtn, "Adding…", () => addToGap(s.id))(),
   });
-  els.gapAddSearch.addEventListener("keypress", (e) => { if (e.key === "Enter") els.gapAddBtn.click(); });
+
+  els.gapAddBtn.addEventListener("click", () => {
+    const raw = els.gapAddSearch.value.trim();
+    if (!raw) return;
+    const profileIds = new Set(profile.skills.map((sk) => sk.skillId));
+    const effectiveIds = new Set(gap.effective.map((s) => s.id));
+    const excluded = new Set([...profileIds, ...effectiveIds]);
+    const match = findTaxonomyMatch(raw, excluded);
+    if (!match) { showFeedback("error", "Unknown skill: " + els.gapAddSearch.value); return; }
+    if (profileIds.has(match.id)) {
+      showFeedback("error", match.name + " is already in your profile");
+      els.gapAddSearch.value = "";
+      return;
+    }
+    if (effectiveIds.has(match.id)) {
+      showFeedback("error", match.name + " is already in the gap");
+      els.gapAddSearch.value = "";
+      return;
+    }
+    els.gapAddSearch.value = "";
+    return withBusy(els.gapAddBtn, "Adding…", () => addToGap(match.id))();
+  });
 
   // Filter chips
   els.gapFilterAll.addEventListener("click", () => { setGapFilter("all"); });

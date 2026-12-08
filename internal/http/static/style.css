@@ -728,6 +728,56 @@ body {
 #goal-target-search {
   padding-left: 40px;
 }
+
+/* ---------- Taxonomy combobox ---------- */
+.combobox-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-modal);
+  max-height: 240px;
+  overflow-y: auto;
+}
+.combobox-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.combobox-option:hover,
+.combobox-option.active {
+  background: var(--accent-soft);
+}
+.combobox-option-name {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--text);
+}
+.combobox-option.active .combobox-option-name {
+  color: #1e1b4b;
+}
+.combobox-option-path {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.combobox-empty {
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+}
 input[type="search"],
 input[type="text"],
 input[type="number"],
@@ -809,7 +859,12 @@ input::placeholder {
   cursor: pointer;
 }
 .profile-line-2 {
-  margin-top: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 .profile-row .name {
   font-weight: 400;
@@ -836,15 +891,32 @@ input::placeholder {
   background: var(--line);
   color: var(--text);
 }
-.profile-row .profile-line-2 select {
-  flex: 0 0 160px;
-}
-.profile-row .profile-line-2 input[type="number"] {
-  flex: 0 0 90px;
-}
-.profile-row .profile-line-2 input[type="text"] {
-  flex: 1;
+.profile-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   min-width: 0;
+}
+.profile-field-label {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.profile-field-level {
+  flex: 0 0 156px;
+}
+.profile-field-years {
+  flex: 0 0 96px;
+}
+.profile-field-note {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.profile-line-2 .row-done {
+  flex: 0 0 auto;
+  padding: 10px 12px;
+  line-height: 20px;
 }
 .profile-row .remove-btn {
   border: 0;
@@ -1777,20 +1849,26 @@ button.ghost:hover,
 /* ---------- Feedback / toast ---------- */
 #feedback {
   position: fixed;
-  top: 100px;
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: 24px;
+  right: 24px;
+  left: auto;
+  top: auto;
+  transform: none;
   z-index: 100;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(420px, calc(100vw - 32px));
   padding: 10px 14px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   font-size: 13px;
+  line-height: 18px;
   font-weight: 500;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-modal);
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--transition-state), transform var(--transition-state);
-  white-space: nowrap;
 }
 #feedback[aria-hidden="false"] {
   opacity: 1;
@@ -1806,8 +1884,28 @@ button.ghost:hover,
   border-color: var(--danger);
   color: var(--danger);
   white-space: pre-wrap;
-  max-width: 80vw;
-  text-align: center;
+  text-align: left;
+}
+.toast-message {
+  min-width: 0;
+  flex: 1;
+}
+.toast-dismiss {
+  border: 0;
+  background: transparent;
+  color: currentColor;
+  padding: 2px;
+  border-radius: 4px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.toast-dismiss:hover {
+  background: rgba(29, 28, 22, 0.08);
+}
+.toast-dismiss .material-symbols-outlined {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
 }
 
 /* ---------- Details / summary ---------- */
