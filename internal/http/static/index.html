@@ -198,22 +198,24 @@
             </div>
             <p id="gap-empty" class="empty">Set a goal to see which skills are missing.</p>
             <div id="gap-panel" class="hidden">
-              <div class="matrix-wrap">
-              <table id="matrix-table" role="table">
-                <thead>
-                  <tr><th scope="col">Skill</th><th scope="col">Current &rarr; Target</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
-                </thead>
-                <tbody id="matrix-body"></tbody>
-              </table>
+              <ul id="matrix-body" class="matrix-list" role="list"></ul>
+              <div class="control-group quick-add-group gap-quick-add">
+                <div class="target-row add-skill-row">
+                  <div class="input-icon-wrap">
+                    <span class="material-symbols-outlined input-icon input-icon-add" aria-hidden="true">add</span>
+                    <input type="search" id="gap-add-search" placeholder="Add a skill to the gap..." aria-label="Gap skill to add">
+                  </div>
+                  <button type="button" id="gap-add-btn" class="btn secondary">Add to gap</button>
+                </div>
               </div>
-              <p class="section-label">Add to gap</p>
-              <div class="target-row add-skill-row">
-                <input type="search" id="gap-add-search" placeholder="Add a skill to the gap" aria-label="Gap skill to add">
-                <button id="gap-add-btn" class="btn secondary">Add to gap</button>
-              </div>
-              <p class="section-label">Removed from gap</p>
-              <p class="hint">Skills you removed will not appear in the effective gap. Restore them here.</p>
-              <ul id="removed-list" role="list"></ul>
+              <details id="removed-disclosure" class="removed-disclosure hidden">
+                <summary id="removed-summary">
+                  <span>Removed from gap (<span id="removed-count">0</span>)</span>
+                  <span class="material-symbols-outlined disclosure-chevron" aria-hidden="true">expand_more</span>
+                </summary>
+                <p class="hint">Skills you removed will not appear in the effective gap. Restore them here.</p>
+                <ul id="removed-list" role="list"></ul>
+              </details>
             </div>
             <div class="panel-footer">
               <button class="btn ghost" id="gap-back-btn">&larr; Edit Profile</button>

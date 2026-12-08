@@ -64,6 +64,8 @@ const els = {
   matrixBody: document.getElementById("matrix-body"),
   gapAddSearch: document.getElementById("gap-add-search"),
   gapAddBtn: document.getElementById("gap-add-btn"),
+  removedDisclosure: document.getElementById("removed-disclosure"),
+  removedCount: document.getElementById("removed-count"),
   removedList: document.getElementById("removed-list"),
   pathState: document.getElementById("path-state"),
   adaptationBanner: document.getElementById("adaptation-banner"),
@@ -564,36 +566,108 @@ function renderGapMatrix() {
   els.matrixBody.innerHTML = "";
   const activeFilter = document.querySelector('#gap-filter-all.on') ? 'all' :
                  document.querySelector('#gap-filter-missing.on') ? 'missing' : 'matched';
+  let shownCount = 0;
   for (const { id, s, sk, status } of rows) {
     let show = true;
     if (activeFilter === 'missing') show = status === "missing" || status === "partial";
     else if (activeFilter === 'matched') show = status === "matched";
     if (!show) continue;
+    shownCount++;
+
     const inGap = eff.some((e) => e.id === id);
-    const icon = status === "missing" ? "error" : status === "partial" ? "radio_button_checked" : "check_circle";
-    const row = document.createElement("tr");
-    row.innerHTML =
-      '<td><div class="matrix-skill-cell"><span class="matrix-icon material-symbols-outlined ' + status + '" aria-hidden="true">' + icon + '</span><span class="matrix-name">' + s.name + '</span></div></td>' +
-      '<td><span class="matrix-current">' + (sk ? sk.level : "None") + ' &rarr; <span class="matrix-target">Intermediate</span></span></td>' +
-      '<td><span class="status-pill ' + status + '">' + (status.charAt(0).toUpperCase() + status.slice(1)) + '</span></td>' +
-      '<td>' + (inGap ? '<button type="button" class="btn ghost row-remove" aria-label="Remove ' + s.name + ' from gap">Remove</button>' : '') + '</td>';
+    const isTarget = targets.includes(id);
+    const isManual = gap.added.some((a) => a.id === id);
+    const isAutoPrereq = !isTarget && gap.automatic.some((a) => a.id === id);
+    let qualifier = "";
+    if (isManual) qualifier = "Added manually";
+    else if (isAutoPrereq) qualifier = "Core prerequisite";
+    else if (isTarget && status !== "matched") qualifier = "Target skill";
+
+    const iconName = status === "missing" ? "error" : status === "partial" ? "pending" : "check_circle";
+    const statusLabel = status.charAt(0).toUpperCase() + status.slice(1);
+    const currentLabel = sk ? sk.level : "None";
+
+    const row = document.createElement("li");
+    row.className = "matrix-row";
+    row.setAttribute("data-status", status);
+
+    const main = document.createElement("div");
+    main.className = "matrix-row-main";
+
+    const icon = document.createElement("span");
+    icon.className = "matrix-icon material-symbols-outlined " + status;
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = iconName;
+    main.appendChild(icon);
+
+    const copy = document.createElement("div");
+    copy.className = "matrix-row-copy";
+    const nameEl = document.createElement("span");
+    nameEl.className = "matrix-name";
+    nameEl.textContent = s.name;
+    copy.appendChild(nameEl);
+
+    const subEl = document.createElement("span");
+    subEl.className = "matrix-sub";
+    subEl.textContent = "Current: " + currentLabel + " → Target: Intermediate" + (qualifier ? " · " + qualifier : "");
+    copy.appendChild(subEl);
+
+    main.appendChild(copy);
+    row.appendChild(main);
+
+    const actions = document.createElement("div");
+    actions.className = "matrix-row-actions";
+
+    const pill = document.createElement("span");
+    pill.className = "status-pill " + status;
+    pill.setAttribute("role", "status");
+    pill.textContent = statusLabel;
+    actions.appendChild(pill);
+
     if (inGap) {
-      const btn = row.querySelector('.row-remove');
-      btn.onclick = () => withBusy(btn, "Removing…", () => removeFromGap(id))();
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "row-remove";
+      btn.setAttribute("aria-label", "Remove " + s.name + " from gap");
+      btn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">close</span>';
+      btn.onclick = () => withBusy(btn, "…", () => removeFromGap(id))();
+      actions.appendChild(btn);
     }
+
+    row.appendChild(actions);
     els.matrixBody.appendChild(row);
+  }
+  if (shownCount === 0) {
+    const emptyRow = document.createElement("li");
+    emptyRow.className = "matrix-empty";
+    emptyRow.textContent = rows.length === 0 ? "No required skills yet." : "No skills match this filter.";
+    els.matrixBody.appendChild(emptyRow);
   }
 }
 
 function renderGapControls() {
   els.removedList.innerHTML = "";
+  const count = gap.removed.length;
+  if (els.removedCount) els.removedCount.textContent = String(count);
+  if (els.removedDisclosure) {
+    if (count === 0) {
+      els.removedDisclosure.classList.add("hidden");
+      els.removedDisclosure.open = false;
+    } else {
+      els.removedDisclosure.classList.remove("hidden");
+    }
+  }
   for (const s of gap.removed) {
     const li = document.createElement("li");
-    li.textContent = pathLabel(s.id) + " (removed)";
+    li.className = "removed-row";
+    const label = document.createElement("span");
+    label.className = "removed-name";
+    label.textContent = pathLabel(s.id);
+    li.appendChild(label);
     const restore = document.createElement("button");
     restore.type = "button";
     restore.textContent = "Restore";
-    restore.className = "secondary";
+    restore.className = "btn secondary";
     restore.setAttribute("aria-label", "Restore " + pathLabel(s.id) + " to the gap");
     restore.onclick = () => withBusy(restore, "Restoring…", () => restoreRemoved(s.id))();
     li.appendChild(restore);
@@ -698,8 +772,18 @@ function renderPathPhases() {
       main.className = "path-main";
       const circle = document.createElement("span");
       circle.className = "completion-circle " + (completed ? "done" : "");
+      circle.setAttribute("role", "checkbox");
+      circle.setAttribute("aria-checked", String(completed));
+      circle.setAttribute("aria-label", (completed ? "Mark incomplete: " : "Mark complete: ") + s.skill.name);
+      circle.setAttribute("tabindex", "0");
       circle.textContent = completed ? "✓" : "";
       circle.onclick = () => updateStep(s.skill.id, !completed, s.note || "");
+      circle.onkeydown = (ev) => {
+        if (ev.key === " " || ev.key === "Enter") {
+          ev.preventDefault();
+          updateStep(s.skill.id, !completed, s.note || "");
+        }
+      };
       main.appendChild(circle);
 
       const text = document.createElement("div");
@@ -1265,6 +1349,7 @@ function wireEvents() {
         if (profile.skills.some((sk) => sk.skillId === s.id)) {
           showFeedback("error", s.name + " is already in your profile");
         } else {
+          els.gapAddSearch.value = "";
           return withBusy(els.gapAddBtn, "Adding…", () => addToGap(s.id))();
         }
         els.gapAddSearch.value = "";
