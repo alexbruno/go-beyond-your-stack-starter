@@ -856,6 +856,15 @@ function renderSummary() {
   if (lastAIMode) {
     summary.aiText += " · " + (lastAIMode === "ai" ? "AI-Enhanced" : "Deterministic Fallback");
   }
+  // Update the DOM directly so the summary strip reflects current state even
+  // when the @jsweb/ui CDN scope is unavailable. When the CDN loads,
+  // initSummaryScope() redefines renderSummary to also drive the reactive scope.
+  document.getElementById("summary-goal").textContent = summary.goalText;
+  document.getElementById("summary-gap").textContent = summary.gapText;
+  document.getElementById("summary-progress").textContent = summary.progressText;
+  document.getElementById("summary-ai").textContent = summary.aiText;
+  const fill = document.getElementById("summary-progress-fill");
+  if (fill) fill.style.width = summary.progressValue + "%";
 }
 
 function initSummaryScope() {

@@ -61,7 +61,7 @@
         <div class="summary-metric progress">
           <span class="summary-label">Progress</span>
           <span class="summary-value" id="summary-progress">0 / 0 (0%)</span>
-          <div class="summary-progress"><div class="summary-progress-fill"></div></div>
+          <div class="summary-progress"><div id="summary-progress-fill" class="summary-progress-fill"></div></div>
         </div>
         <div class="summary-metric ai">
           <span class="summary-label">AI</span>
@@ -165,7 +165,7 @@
 
         <!-- Panel 3: Learning Path & Progress -->
         <section class="panel hidden" id="panel-3" aria-labelledby="step-3" tabindex="0">
-          <section class="card">
+          <section id="path-panel" class="card">
             <div class="card-head"><div><h2 class="card-title">Learning Path</h2><p class="card-desc">Ordered steps, progress, and what comes next.</p></div></div>
             <p id="path-state" class="hint"></p>
             <div id="adaptation-banner" class="feedback"></div>
