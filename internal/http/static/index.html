@@ -282,36 +282,90 @@
 
           <section class="card-grid">
             <section class="card action-card">
-              <div class="card-head"><div><h2 class="card-title">AI Personalized Plan</h2><p class="card-desc">Generate a plan for your learning path.</p></div></div>
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">AI Personalized Plan</h2>
+                  <p class="card-desc">Generate a plan for your learning path.</p>
+                </div>
+              </div>
               <div class="action-card-body">
                 <button type="button" id="agent-generate-plan" class="btn primary"><span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span> Generate AI Plan</button>
-                <div id="plan-result" class="ai-result hidden">
-                  <span id="plan-mode-badge" class="mode-badge"></span>
-                  <span id="plan-fallback-reason" class="fallback-reason"></span>
-                  <button type="button" id="plan-retry" class="btn secondary">Retry</button>
-                  <div id="plan-outdated" class="outdated hidden">AI plan outdated &mdash; regenerate after profile/path change.</div>
-                  <h3>Summary</h3><p id="plan-summary"></p>
-                  <h3>Steps</h3><ul id="plan-steps" role="list"></ul>
-                  <h3>Mini-project</h3><p id="plan-mini-project"></p>
-                  <h3>Mastery check</h3><p id="plan-mastery-check"></p>
-                  <h3>Next step</h3><p id="plan-next-step"></p>
-                </div>
               </div>
             </section>
             <section class="card action-card">
-              <div class="card-head"><div><h2 class="card-title">Adaptive Replanning</h2><p class="card-desc">Explain how the path adapted after changes.</p></div></div>
-              <div class="action-card-body">
-                <button type="button" id="agent-explain-adaptation" class="btn secondary">Explain Adaptation</button>
-                <div id="replan-result" class="ai-result hidden">
-                  <span id="replan-mode-badge" class="mode-badge"></span>
-                  <span id="replan-fallback-reason" class="fallback-reason"></span>
-                  <button type="button" id="replan-retry" class="btn secondary">Retry</button>
-                  <h3>Summary</h3><p id="replan-summary"></p>
-                  <h3>Impact</h3><p id="replan-impact"></p>
-                  <h3>Next focus</h3><p id="replan-next-focus"></p>
+              <div class="card-head">
+                <div>
+                  <h2 class="card-title">Adaptive Replanning</h2>
+                  <p class="card-desc">Explain how the path adapted after changes.</p>
                 </div>
               </div>
+              <div class="action-card-body">
+                <button type="button" id="agent-explain-adaptation" class="btn secondary">Explain Adaptation</button>
+              </div>
             </section>
+          </section><!-- .card-grid -->
+
+          <section id="plan-result" class="card ai-output-card hidden">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">Personalized Plan</h3>
+                <p id="plan-fallback-reason" class="card-desc ai-fallback-sub"></p>
+              </div>
+              <div class="ai-output-meta">
+                <span id="plan-mode-badge" class="mode-badge"></span>
+                <button type="button" id="plan-retry" class="btn secondary btn-compact">Retry</button>
+              </div>
+            </div>
+            <div id="plan-outdated" class="outdated-banner hidden">AI plan outdated &mdash; regenerate after profile/path change.</div>
+            <div class="ai-output-section">
+              <p class="section-label">Summary</p>
+              <p id="plan-summary" class="ai-copy"></p>
+            </div>
+            <div class="ai-output-section">
+              <p class="section-label">Steps</p>
+              <ol id="plan-steps" class="plan-steps-list" role="list"></ol>
+            </div>
+            <div class="ai-highlights-grid">
+              <div class="ai-highlight-box">
+                <p class="section-label">Mini-project</p>
+                <p id="plan-mini-project" class="ai-copy"></p>
+              </div>
+              <div class="ai-highlight-box">
+                <p class="section-label">Mastery check</p>
+                <p id="plan-mastery-check" class="ai-copy"></p>
+              </div>
+              <div class="ai-highlight-box">
+                <p class="section-label">Next step</p>
+                <p id="plan-next-step" class="ai-copy"></p>
+              </div>
+            </div>
+          </section>
+
+          <section id="replan-result" class="card ai-output-card hidden">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">Adaptive Replanning</h3>
+                <p id="replan-fallback-reason" class="card-desc ai-fallback-sub"></p>
+              </div>
+              <div class="ai-output-meta">
+                <span id="replan-mode-badge" class="mode-badge"></span>
+                <button type="button" id="replan-retry" class="btn secondary btn-compact">Retry</button>
+              </div>
+            </div>
+            <div class="ai-output-section">
+              <p class="section-label">Summary</p>
+              <p id="replan-summary" class="ai-copy"></p>
+            </div>
+            <div class="ai-highlights-grid cols-2">
+              <div class="ai-highlight-box">
+                <p class="section-label">Impact</p>
+                <p id="replan-impact" class="ai-copy"></p>
+              </div>
+              <div class="ai-highlight-box">
+                <p class="section-label">Next focus</p>
+                <p id="replan-next-focus" class="ai-copy"></p>
+              </div>
+            </div>
           </section>
         </section>
       </main>

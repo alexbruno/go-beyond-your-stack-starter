@@ -1256,26 +1256,69 @@ function modeBadge(el, mode) {
   el.className = "mode-badge " + mode;
 }
 
+function scrollResultIntoView(el) {
+  if (!el || typeof el.scrollIntoView !== "function") return;
+  const scroll = () => {
+    const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+  };
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(scroll);
+  } else {
+    scroll();
+  }
+}
+
 function renderPlanSteps(steps) {
   els.planSteps.innerHTML = "";
-  for (const st of steps) {
+  steps.forEach((st, idx) => {
     const li = document.createElement("li");
-    li.className = "plan-step";
-    const name = document.createElement("div");
-    name.className = "skill-name";
-    name.textContent = st.skill.name + (st.path && st.path.length ? " (" + st.path.join(" › ") + ")" : "");
-    li.appendChild(name);
-    const sf = document.createElement("p");
-    sf.textContent = "Study focus: " + st.studyFocus;
-    li.appendChild(sf);
-    const ex = document.createElement("p");
-    ex.textContent = "Exercise: " + st.exercise;
-    li.appendChild(ex);
-    const mc = document.createElement("p");
-    mc.textContent = "Mastery check: " + st.masteryCheck;
-    li.appendChild(mc);
+    li.className = "plan-step-row";
+
+    const head = document.createElement("div");
+    head.className = "plan-step-head";
+
+    const num = document.createElement("span");
+    num.className = "plan-step-num";
+    num.textContent = String(idx + 1).padStart(2, "0");
+    head.appendChild(num);
+
+    const title = document.createElement("div");
+    title.className = "plan-step-title";
+    const skillName = (st.skill && st.skill.name) || "";
+    title.textContent = skillName + (st.path && st.path.length ? " (" + st.path.join(" › ") + ")" : "");
+    head.appendChild(title);
+
+    li.appendChild(head);
+
+    const details = document.createElement("div");
+    details.className = "plan-step-details";
+    const rows = [
+      ["Study focus", st.studyFocus],
+      ["Exercise", st.exercise],
+      ["Mastery check", st.masteryCheck],
+    ];
+    for (const [label, value] of rows) {
+      if (!value) continue;
+      const row = document.createElement("div");
+      row.className = "plan-step-detail";
+
+      const labelEl = document.createElement("span");
+      labelEl.className = "plan-step-label";
+      labelEl.textContent = label;
+
+      const valueEl = document.createElement("span");
+      valueEl.className = "plan-step-value";
+      valueEl.textContent = value;
+
+      row.appendChild(labelEl);
+      row.appendChild(valueEl);
+      details.appendChild(row);
+    }
+
+    li.appendChild(details);
     els.planSteps.appendChild(li);
-  }
+  });
 }
 
 async function generatePlan() {
@@ -1286,10 +1329,12 @@ async function generatePlan() {
     return;
   }
   const r = res.data;
+  els.replanResult.classList.add("hidden");
   els.planResult.classList.remove("hidden");
+  els.planOutdated.classList.add("hidden");
   modeBadge(els.planModeBadge, r.mode);
   els.planFallbackReason.textContent = r.fallbackReason || "";
-  els.planFallbackReason.style.display = r.fallbackReason ? "inline" : "none";
+  els.planFallbackReason.style.display = r.fallbackReason ? "block" : "none";
   planFingerprint = r.fingerprint || null;
   lastAIMode = r.mode;
   renderSummary();
@@ -1298,6 +1343,7 @@ async function generatePlan() {
   els.planMiniProject.textContent = r.miniProject || "";
   els.planMasteryCheck.textContent = r.masteryCheck || "";
   els.planNextStep.textContent = r.nextStepGuidance || "";
+  scrollResultIntoView(els.planResult);
 }
 
 function removeSuggestionRow(li) {
@@ -1394,15 +1440,17 @@ async function explainAdaptation() {
     return;
   }
   const r = res.data;
+  els.planResult.classList.add("hidden");
   els.replanResult.classList.remove("hidden");
   modeBadge(els.replanModeBadge, r.mode);
   els.replanFallbackReason.textContent = r.fallbackReason || "";
-  els.replanFallbackReason.style.display = r.fallbackReason ? "inline" : "none";
+  els.replanFallbackReason.style.display = r.fallbackReason ? "block" : "none";
   lastAIMode = r.mode;
   renderSummary();
   els.replanSummary.textContent = r.summary || "";
   els.replanImpact.textContent = r.impact || "";
   els.replanNextFocus.textContent = r.nextFocus || "";
+  scrollResultIntoView(els.replanResult);
 }
 
 // Mark plan outdated when profile/goal/path changes.
