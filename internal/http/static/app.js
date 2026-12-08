@@ -640,6 +640,10 @@ function renderGap() {
   renderSummary();
 }
 
+function isStepCompleted(skillId) {
+  return !!(path && Array.isArray(path.steps) && path.steps.some((s) => s.skill && s.skill.id === skillId && s.completed));
+}
+
 function renderGapMatrix() {
   const targets = profile.goal ? profile.goal.targetSkills : [];
   const eff = gap.effective;
@@ -655,12 +659,15 @@ function renderGapMatrix() {
   const rows = [];
   for (const [id, s] of unionMap) {
     const sk = profile.skills.find((p) => p.skillId === id);
-    const status = !sk ? "missing" : (sk.level === "Beginner" ? "partial" : "matched");
+    const stepCompleted = isStepCompleted(id);
+    const status = stepCompleted || (sk && sk.level !== "Beginner")
+      ? "matched"
+      : (!sk ? "missing" : "partial");
     if (status === "matched") matched++;
     else if (status === "partial") partial++;
     else missing++;
     if (targets.includes(id) && status === "matched") matchedTargets++;
-    rows.push({ id, s, sk, status });
+    rows.push({ id, s, sk, stepCompleted, status });
   }
 
   const readiness = targets.length === 0 ? 0 : Math.round(matchedTargets / targets.length * 100);
@@ -683,7 +690,7 @@ function renderGapMatrix() {
   const activeFilter = document.querySelector('#gap-filter-all.on') ? 'all' :
                  document.querySelector('#gap-filter-missing.on') ? 'missing' : 'matched';
   let shownCount = 0;
-  for (const { id, s, sk, status } of rows) {
+  for (const { id, s, sk, stepCompleted, status } of rows) {
     let show = true;
     if (activeFilter === 'missing') show = status === "missing" || status === "partial";
     else if (activeFilter === 'matched') show = status === "matched";
@@ -701,7 +708,9 @@ function renderGapMatrix() {
 
     const iconName = status === "missing" ? "error" : status === "partial" ? "pending" : "check_circle";
     const statusLabel = status.charAt(0).toUpperCase() + status.slice(1);
-    const currentLabel = sk ? sk.level : "None";
+    const currentLabel = stepCompleted && (!sk || sk.level === "Beginner")
+      ? (sk ? "Beginner (Completed)" : "Completed in path")
+      : (sk ? sk.level : "None");
 
     const row = document.createElement("li");
     row.className = "matrix-row";
@@ -1148,6 +1157,10 @@ async function updateStep(id, completed, note) {
   }
   path = res.data;
   renderPath();
+  if (profile.goal && gap.effective && els.gapPanel && !els.gapPanel.classList.contains("hidden")) {
+    renderGapMatrix();
+  }
+  renderSummary();
   showFeedback("success", "Step updated");
   checkPlanOutdated();
 }
@@ -1479,7 +1492,7 @@ function renderSummary() {
   let matched = 0;
   for (const id of targets) {
     const sk = profile.skills.find((p) => p.skillId === id);
-    if (sk && sk.level !== "Beginner") matched++;
+    if ((sk && sk.level !== "Beginner") || isStepCompleted(id)) matched++;
   }
   const total = targets.length;
   const readiness = total === 0 ? 0 : Math.round(matched / total * 100);
