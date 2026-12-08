@@ -168,6 +168,13 @@
       "source": "alexbruno/dev-skills",
       "sourceType": "github"
     },
+    "jsweb-ui": {
+      "commit": "5a9cfd0778477486e18b2ebdd2053377da22fe55",
+      "computedHash": "e9c7726e8a2dea7405c7072f0f4ab2c73bb8c2bfd8367f5b4467528a4c6fa521",
+      "skillPath": "skills/jsweb-ui/SKILL.md",
+      "source": "jsweb/ui",
+      "sourceType": "github"
+    },
     "learn-taste": {
       "commit": "f2a50de0df80919bea4a498af1c7d2b38bce5ebf",
       "computedHash": "edaec540d02abdad48727b7d769574d0ee42e79304826c899a7aba90ef0197c1",
