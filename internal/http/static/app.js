@@ -227,13 +227,6 @@ function skillStatusIcon(sk) {
   return { char: "check_circle", cls: "success" };
 }
 
-function skillLevelPill(sk) {
-  const lvl = sk.level;
-  let cls = "level-pill";
-  if (lvl === "Beginner") cls += " warning";
-  return '<span class="' + cls + '">' + sk.level + '</span>';
-}
-
 function renderProfile() {
   els.profileList.innerHTML = "";
   if (profile.skills.length === 0) {
@@ -241,7 +234,7 @@ function renderProfile() {
   } else {
     els.emptyProfile.style.display = "none";
   }
-  if (els.taxPill) els.taxPill.textContent = profile.skills.length + " skills";
+  if (els.taxPill) els.taxPill.textContent = profile.skills.length + (profile.skills.length === 1 ? " skill" : " skills");
   for (const sk of profile.skills) {
     const s = byId[sk.skillId];
     if (!s) continue;
@@ -253,21 +246,29 @@ function renderProfile() {
     line1.className = "profile-line profile-line-1";
     const icon = document.createElement("span");
     icon.className = "status-icon " + st.cls + " material-symbols-outlined";
+    icon.setAttribute("aria-hidden", "true");
     icon.textContent = st.char;
     line1.appendChild(icon);
     const name = document.createElement("span");
     name.className = "name";
     name.textContent = s.name;
     line1.appendChild(name);
-    const pill = document.createElement("span");
-    pill.innerHTML = skillLevelPill(sk);
-    line1.appendChild(pill);
+
+    const pillBtn = document.createElement("button");
+    pillBtn.type = "button";
+    pillBtn.className = "level-pill";
+    pillBtn.textContent = sk.level;
+    pillBtn.setAttribute("aria-expanded", "false");
+    pillBtn.setAttribute("aria-label", "Edit " + s.name + " (" + sk.level + ")");
+    line1.appendChild(pillBtn);
+
     const btnRem = document.createElement("button");
     btnRem.type = "button";
-    btnRem.textContent = "×";
-    btnRem.className = "remove-btn ghost";
+    btnRem.className = "remove-btn";
     btnRem.setAttribute("aria-label", "Remove " + s.name + " from profile");
-    btnRem.onclick = () => {
+    btnRem.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">close</span>';
+    btnRem.onclick = (ev) => {
+      ev.stopPropagation();
       profile.skills = profile.skills.filter((x) => x.skillId !== sk.skillId);
       saveProfile();
     };
@@ -301,18 +302,17 @@ function renderProfile() {
     inNote.onchange = () => { sk.note = inNote.value; saveProfile(); };
     line2.appendChild(inNote);
 
-    const expand = document.createElement("button");
-    expand.type = "button";
-    expand.className = "row-expand ghost";
-    expand.setAttribute("aria-label", "Edit " + s.name);
-    expand.setAttribute("aria-expanded", "false");
-    expand.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">expand_more</span>';
-    expand.onclick = () => {
+    function toggleEdit() {
       const isHidden = line2.classList.toggle("hidden");
-      expand.setAttribute("aria-expanded", String(!isHidden));
-      expand.querySelector(".material-symbols-outlined").textContent = isHidden ? "expand_more" : "expand_less";
+      pillBtn.setAttribute("aria-expanded", String(!isHidden));
+    }
+    pillBtn.onclick = (ev) => {
+      ev.stopPropagation();
+      toggleEdit();
     };
-    line1.insertBefore(expand, btnRem);
+    line1.onclick = () => {
+      toggleEdit();
+    };
 
     row.appendChild(line1);
     row.appendChild(line2);
@@ -324,13 +324,17 @@ function renderProfile() {
 function renderGoalTargets() {
   els.goalTargets.innerHTML = "";
   for (const id of goalTargets) {
+    const label = pathLabel(id);
     const chip = document.createElement("span");
     chip.className = "chip";
-    chip.textContent = pathLabel(id) + " ";
+    const text = document.createElement("span");
+    text.textContent = label;
+    chip.appendChild(text);
     const b = document.createElement("button");
     b.type = "button";
-    b.textContent = "×";
-    b.className = "chip-remove ghost";
+    b.className = "chip-remove";
+    b.setAttribute("aria-label", "Remove " + label);
+    b.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">close</span>';
     b.onclick = (ev) => { ev.stopPropagation(); goalTargets = goalTargets.filter((x) => x !== id); renderGoalTargets(); };
     chip.appendChild(b);
     els.goalTargets.appendChild(chip);
@@ -390,6 +394,7 @@ async function loadAgentConfig() {
   els.aiConfigStatus.textContent = agentConfig.configured
     ? "Configured: " + agentConfig.provider + " (" + agentConfig.model + ")"
     : "Not configured";
+  els.aiConfigStatus.classList.toggle("configured", agentConfig.configured);
 
   els.agentProvider.innerHTML = "";
   for (const p of agentConfig.providers) {
@@ -455,6 +460,7 @@ async function saveAgentConfig() {
   els.aiConfigStatus.textContent = agentConfig.configured
     ? "Configured: " + agentConfig.provider + " (" + agentConfig.model + ")"
     : "Not configured";
+  els.aiConfigStatus.classList.toggle("configured", agentConfig.configured);
   els.agentAPIKey.value = "";
   els.agentKeyHint.textContent = agentConfig.configured
     ? "Configured — leave blank to keep existing key"
@@ -471,6 +477,7 @@ async function clearAgentConfig() {
   }
   agentConfig = { configured: false, provider: "", model: "", baseUrl: "" };
   els.aiConfigStatus.textContent = "Not configured";
+  els.aiConfigStatus.classList.remove("configured");
   els.agentAPIKey.value = "";
   els.agentKeyHint.textContent = "Required";
   showFeedback("success", "Agent config cleared");
@@ -1096,7 +1103,7 @@ window.__initSummary = function () {
 function withBusy(button, label, fn) {
   return async function (ev) {
     if (button.getAttribute("aria-busy") === "true") return;
-    const origLabel = button.textContent;
+    const origHTML = button.innerHTML;
     button.setAttribute("aria-busy", "true");
     button.disabled = true;
     button.textContent = label;
@@ -1105,7 +1112,7 @@ function withBusy(button, label, fn) {
     } finally {
       button.disabled = false;
       button.removeAttribute("aria-busy");
-      button.textContent = origLabel;
+      button.innerHTML = origHTML;
     }
   };
 }
