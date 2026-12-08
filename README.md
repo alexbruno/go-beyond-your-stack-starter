@@ -109,9 +109,9 @@ Stop the service and delete `data/agent.json` to clear the AI configuration.
 ## Demo UI (B4)
 
 The embedded web UI is a single-command, zero-build demo that surfaces all
-five core capabilities through four guided tabs:
+five core capabilities through four guided steps in the **Quiet workspace**:
 
-1. **Profile & Goal** — current skills table, add skill, taxonomy search,
+1. **Profile & Goal** — current skills, add skill via compact taxonomy rows,
    goal form, and AI target suggestions.
 2. **Gap Analysis** — automatic/effective gap, add to gap, and a removed
    list with a direct **Restore** button per item.
@@ -120,18 +120,23 @@ five core capabilities through four guided tabs:
 4. **AI Coach & Resilience** — provider settings (collapsed by default),
    failure simulation, personalized plan, and adaptive replanning.
 
-A sticky summary header shows the goal, effective gap count, path progress
-(`X / Y` and `%`), and AI status/mode, and updates after profile, gap, path,
-config, or AI changes. The header is enhanced by the pinned
-`@jsweb/ui@1.3.4` CDN script (loaded with `async`) using reactive state via
-`createScope`; all capability panels remain vanilla HTML/CSS/JS. The summary
-enhancement requires the CDN, but the capability panels start and work
-independently of it.
+A fixed left step rail (horizontal on narrow screens) exposes the four
+steps; the active step is a white card with an accent number. A sticky
+summary strip shows the goal, effective gap count, path progress
+(`X / Y` and `%`), and AI status/mode, and updates after profile, gap,
+path, config, or AI changes. The summary strip is enhanced by the pinned
+`@jsweb/ui@1.3.4` CDN script (loaded with `async`) using reactive state
+via `createScope`; all capability panels remain vanilla HTML/CSS/JS. The
+summary enhancement requires the CDN, but the capability panels start and
+work independently of it.
 
-The UI is a light theme with semantic badges, a button hierarchy
+At `>=1100px` the canvas is two-column (taxonomy `1.35fr`, profile/goal
+`0.85fr`); below `980px` it stacks. Taxonomy is shown as compact rows
+(name, path, category tag, `+` add action) — never a raw bulleted list.
+The UI is a warm light theme with semantic badges, a button hierarchy
 (primary/secondary/destructive/ghost), hover/press/focus states, restrained
 motion, reduced-motion support, and responsive layout. Keyboard-only
-operation is supported (tabs via Arrow/Home/End, visible focus ring), and
+operation is supported (steps via Arrow/Home/End, visible focus ring), and
 busy/success/error feedback is shown via toasts.
 
 No API key is stored in HTML/JS, echoed in responses, or written to logs;
