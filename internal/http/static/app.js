@@ -1142,6 +1142,13 @@ async function generatePlan() {
   els.planNextStep.textContent = r.nextStepGuidance || "";
 }
 
+function removeSuggestionRow(li) {
+  li.remove();
+  if (els.suggestList.children.length === 0) {
+    els.agentSuggestions.classList.add("hidden");
+  }
+}
+
 async function suggestSkills() {
   const desc = els.goalDescription.value.trim();
   const body = { goalType: els.goalType.value, description: desc, simulateFailure: simulateFailure };
@@ -1154,30 +1161,59 @@ async function suggestSkills() {
   els.agentSuggestions.classList.remove("hidden");
   modeBadge(els.suggestModeBadge, r.mode);
   els.suggestFallbackReason.textContent = r.fallbackReason || "";
-  els.suggestFallbackReason.style.display = r.fallbackReason ? "inline" : "none";
+  els.suggestFallbackReason.style.display = r.fallbackReason ? "block" : "none";
   lastAIMode = r.mode;
   renderSummary();
   els.suggestList.innerHTML = "";
   for (const s of (r.suggestions || [])) {
+    const displayName = s.path && s.path.length ? s.path.join(" › ") : s.skill.name;
+    const skillLabel = (s.skill && s.skill.name) || displayName;
+
     const li = document.createElement("li");
-    li.className = "tag";
-    li.textContent = (s.path && s.path.length ? s.path.join(" › ") : s.skill.name) + " — " + s.rationale + " ";
+    li.className = "suggest-row";
+
+    const copy = document.createElement("div");
+    copy.className = "suggest-copy";
+
+    const nameEl = document.createElement("span");
+    nameEl.className = "suggest-name";
+    nameEl.textContent = displayName;
+    copy.appendChild(nameEl);
+
+    if (s.rationale) {
+      const rationaleEl = document.createElement("span");
+      rationaleEl.className = "suggest-rationale";
+      rationaleEl.textContent = s.rationale;
+      copy.appendChild(rationaleEl);
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "suggest-actions";
+
     const accept = document.createElement("button");
     accept.type = "button";
     accept.textContent = "Accept";
-    accept.className = "secondary";
-    accept.onclick = () => {
+    accept.className = "btn suggest-accept";
+    accept.setAttribute("aria-label", "Accept " + skillLabel);
+    accept.addEventListener("click", () => {
       if (!goalTargets.includes(s.skill.id)) goalTargets.push(s.skill.id);
       renderGoalTargets();
-      li.remove();
-    };
-    li.appendChild(accept);
+      removeSuggestionRow(li);
+    });
+    actions.appendChild(accept);
+
     const dismiss = document.createElement("button");
     dismiss.type = "button";
     dismiss.textContent = "Dismiss";
-    dismiss.className = "ghost";
-    dismiss.onclick = () => li.remove();
-    li.appendChild(dismiss);
+    dismiss.className = "btn ghost suggest-dismiss";
+    dismiss.setAttribute("aria-label", "Dismiss " + skillLabel);
+    dismiss.addEventListener("click", () => {
+      removeSuggestionRow(li);
+    });
+    actions.appendChild(dismiss);
+
+    li.appendChild(copy);
+    li.appendChild(actions);
     els.suggestList.appendChild(li);
   }
 }

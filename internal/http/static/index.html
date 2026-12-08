@@ -143,15 +143,21 @@
             </footer>
 
             <section id="agent-suggestions" class="ai-section card hidden">
-              <div class="card-head"><div><h3 class="card-title">Suggested target skills</h3></div></div>
-              <p id="suggest-mode-badge" class="mode-badge"></p>
-              <p id="suggest-fallback-reason" class="fallback-reason"></p>
-              <ul id="suggest-list" role="list"></ul>
-              <div class="control-group">
-                <button id="suggest-retry" class="btn secondary">Retry</button>
-                <button id="suggest-dismiss-all" class="btn ghost">Dismiss all</button>
+              <div class="card-head">
+                <div>
+                  <h3 class="card-title">Suggested target skills</h3>
+                  <p id="suggest-fallback-reason" class="card-desc suggest-fallback-reason"></p>
+                </div>
+                <span id="suggest-mode-badge" class="mode-badge"></span>
               </div>
-              <p class="hint">Accept adds the skill to your goal targets; it is saved when you analyze skill gaps.</p>
+              <ul id="suggest-list" role="list"></ul>
+              <div class="suggest-footer">
+                <p class="hint">Accept adds the skill to your goal targets; it is saved when you analyze skill gaps.</p>
+                <div class="suggest-footer-actions">
+                  <button type="button" id="suggest-retry" class="btn secondary">Retry</button>
+                  <button type="button" id="suggest-dismiss-all" class="btn ghost">Dismiss all</button>
+                </div>
+              </div>
             </section>
           </section>
 
