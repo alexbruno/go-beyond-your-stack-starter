@@ -1008,7 +1008,7 @@ function renderPathPhases() {
 
       const saveBtn = document.createElement("button");
       saveBtn.type = "button";
-      saveBtn.className = "btn primary step-save-note";
+      saveBtn.className = "btn step-save-note";
       saveBtn.textContent = "Save note";
       detailActions.appendChild(saveBtn);
 

@@ -1896,6 +1896,17 @@ button.step-reopen-btn {
   font-size: 13.5px;
   line-height: 18px;
 }
+button.step-save-note {
+  background: var(--accent-soft);
+  border-color: rgba(67, 56, 202, 0.28);
+  color: var(--accent);
+  font-weight: 600;
+}
+button.step-save-note:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
 button.step-complete-btn {
   background: var(--success-soft);
   border-color: rgba(21, 128, 61, 0.32);
