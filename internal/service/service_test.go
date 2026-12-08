@@ -815,3 +815,195 @@ func TestServiceBeginnerTargetEntersGapAndPath(t *testing.T) {
 		t.Fatalf("expected step 33 completed and path complete, got %+v", pv)
 	}
 }
+
+func TestServicePromoteAbsentAddsIntermediate(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Goal target Next.js(113); no skills owned -> path steps [7, 33, 113].
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{},
+		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
+		t.Fatal(err)
+	}
+	// Complete step 33 (Node.js).
+	if _, err := svc.UpdateStep(33, true, "done"); err != nil {
+		t.Fatal(err)
+	}
+
+	pv, err := svc.PromoteStep(33)
+	if err != nil {
+		t.Fatalf("PromoteStep(33): %v", err)
+	}
+	prof := pv.Profile
+	var got *domain.ProfileSkill
+	for i := range prof.Skills {
+		if prof.Skills[i].SkillID == 33 {
+			got = &prof.Skills[i]
+		}
+	}
+	if got == nil {
+		t.Fatalf("expected skill 33 promoted into profile, got %+v", prof.Skills)
+	}
+	if got.Level != domain.Intermediate || got.Years != 0 || got.Note != "" {
+		t.Fatalf("expected Intermediate Years=0 Note=\"\", got %+v", got)
+	}
+}
+
+func TestServicePromoteBeginnerPreservesYearsAndNote(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Skill 33 must be the goal target: coveredProfileSkills keeps a Beginner
+	// skill in the gap only when it is itself targeted, so this is the only way
+	// an owned Beginner skill is also an active path step.
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{{SkillID: 33, Level: domain.Beginner, Years: 2, Note: "learning"}},
+		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{33}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.UpdateStep(33, true, "done"); err != nil {
+		t.Fatalf("UpdateStep(33): %v", err)
+	}
+
+	pv, err := svc.PromoteStep(33)
+	if err != nil {
+		t.Fatalf("PromoteStep(33): %v", err)
+	}
+	prof := pv.Profile
+	if len(prof.Skills) != 1 {
+		t.Fatalf("expected 1 skill, got %+v", prof.Skills)
+	}
+	sk := prof.Skills[0]
+	if sk.SkillID != 33 || sk.Level != domain.Intermediate || sk.Years != 2 || sk.Note != "learning" {
+		t.Fatalf("expected upgraded Intermediate preserving Years=2 Note='learning', got %+v", sk)
+	}
+
+	// Promotion graduates the skill out of the effective gap (D15 interaction).
+	// The unowned ancestor JavaScript(7) remains missing, but 33 must be gone.
+	gv, err := svc.Gap()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range gv.Effective {
+		if s.ID == 33 {
+			t.Fatalf("expected 33 to leave the effective gap after promotion, got %v", ids(gv.Effective))
+		}
+	}
+}
+
+func TestServicePromoteAlreadyPromoted(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, level := range []domain.Proficiency{domain.Intermediate, domain.Advanced} {
+		// The level guard runs before the step guards: an owned Intermediate or
+		// Advanced skill is always covered, so it is never an active path step.
+		if _, err := svc.SaveProfile([]domain.ProfileSkill{{SkillID: 33, Level: level, Years: 3, Note: "n"}},
+			&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.PromoteStep(33); code(err) != "already_promoted" {
+			t.Fatalf("level %s: expected already_promoted, got %v", level, err)
+		}
+
+		prof, err := svc.Profile()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(prof.Skills) != 1 {
+			t.Fatalf("level %s: expected profile untouched, got %+v", level, prof.Skills)
+		}
+		got := prof.Skills[0]
+		if got.SkillID != 33 || got.Level != level || got.Years != 3 || got.Note != "n" {
+			t.Fatalf("level %s: expected profile untouched, got %+v", level, got)
+		}
+	}
+}
+
+func TestServicePromoteGoalRequired(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.PromoteStep(33); code(err) != "goal_required" {
+		t.Fatalf("expected goal_required, got %v", err)
+	}
+}
+
+func TestServicePromoteInactiveStep(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Goal target Golang(52, root). Skill 33 is not an ancestor/target -> inactive.
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{},
+		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{52}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.PromoteStep(33); code(err) != "step_not_found" {
+		t.Fatalf("expected step_not_found, got %v", err)
+	}
+}
+
+func TestServicePromoteIncompleteStep(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Goal target Next.js(113); step 33 active but not completed.
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{},
+		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.PromoteStep(33); code(err) != "step_not_completed" {
+		t.Fatalf("expected step_not_completed, got %v", err)
+	}
+}
+
+func TestServicePromoteRemovesOverrides(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{},
+		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SetOverrides([]int{33, 13}, []int{7}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.UpdateStep(33, true, "done"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := svc.PromoteStep(33); err != nil {
+		t.Fatalf("PromoteStep(33): %v", err)
+	}
+	gv, err := svc.Gap()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(gv.Added); !sliceEqInts(got, []int{13}) {
+		t.Fatalf("expected added [13] (33 removed), got %v", got)
+	}
+	if got := ids(gv.Removed); !sliceEqInts(got, []int{7}) {
+		t.Fatalf("expected removed [7], got %v", got)
+	}
+}

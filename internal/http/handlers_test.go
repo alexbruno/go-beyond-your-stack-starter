@@ -835,3 +835,111 @@ func TestBeginnerTargetEntersGapAndPathEndToEnd(t *testing.T) {
 		t.Fatalf("expected step 33 with role target, got %+v", s0)
 	}
 }
+
+func TestPathStepPromoteOK(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax, nil)
+	setSpecProfile(t, mux)
+
+	// Complete step 33 (Node.js) so it becomes promotable.
+	w := exec(mux, "PUT", "/api/path/steps/33", map[string]any{"completed": true, "note": "done"})
+	if w.Code != 200 {
+		t.Fatalf("expected 200 completing step, got %d %s", w.Code, w.Body.String())
+	}
+
+	w = exec(mux, "POST", "/api/path/steps/33/promote", nil)
+	if w.Code != 200 {
+		t.Fatalf("expected 200, got %d %s", w.Code, w.Body.String())
+	}
+	b := bodyOf(t, w)
+	if _, ok := b["profile"]; !ok {
+		t.Fatal("expected profile key in response")
+	}
+	if _, ok := b["gap"]; !ok {
+		t.Fatal("expected gap key in response")
+	}
+	if _, ok := b["path"]; !ok {
+		t.Fatal("expected path key in response")
+	}
+	prof := b["profile"].(map[string]any)
+	skills := prof["skills"].([]any)
+	var found33 bool
+	for _, s := range skills {
+		m := s.(map[string]any)
+		if int(m["skillId"].(float64)) == 33 {
+			found33 = true
+			if m["level"] != "Intermediate" {
+				t.Fatalf("expected promoted level Intermediate, got %v", m["level"])
+			}
+		}
+	}
+	if !found33 {
+		t.Fatal("expected skill 33 in promoted profile")
+	}
+	gap := b["gap"].(map[string]any)
+	for _, k := range []string{"automatic", "added", "removed", "effective"} {
+		if _, ok := gap[k]; !ok {
+			t.Fatalf("expected gap.%s key", k)
+		}
+	}
+}
+
+func TestPathStepPromoteErrors(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax, nil)
+
+	cases := []struct {
+		name  string
+		setup func()
+		id    int
+		code  string
+		http  int
+	}{
+		{"goal_required", func() {}, 33, "goal_required", 409},
+		{"step_not_found", func() {
+			setSpecProfile(t, mux)
+		}, 52, "step_not_found", 404},
+		{"step_not_completed", func() {
+			setSpecProfile(t, mux)
+		}, 113, "step_not_completed", 409},
+		{"already_promoted", func() {
+			// Own Node.js(33) at Intermediate with goal target Next.js(113). The
+			// level guard runs before the step guards, so no completion is needed.
+			w := exec(mux, "PUT", "/api/profile", map[string]any{
+				"skills": []any{map[string]any{"skillId": 33, "level": "Intermediate", "years": 1, "note": ""}},
+				"goal":   map[string]any{"type": "role", "description": "x", "targetSkills": []any{113}},
+			})
+			if w.Code != 200 {
+				t.Fatalf("setup profile: %d %s", w.Code, w.Body.String())
+			}
+		}, 33, "already_promoted", 409},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.setup()
+			w := exec(mux, "POST", "/api/path/steps/"+itoa(tc.id)+"/promote", nil)
+			if w.Code != tc.http || codeOf(t, w) != tc.code {
+				t.Fatalf("expected %d %s, got %d %s", tc.http, tc.code, w.Code, codeOf(t, w))
+			}
+		})
+	}
+}
+
+func TestPathStepPromoteMethodNotAllowed(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax, nil)
+	setSpecProfile(t, mux)
+
+	w := exec(mux, "GET", "/api/path/steps/33/promote", nil)
+	if w.Code != 405 || codeOf(t, w) != "method_not_allowed" {
+		t.Fatalf("expected 405 method_not_allowed, got %d %s", w.Code, codeOf(t, w))
+	}
+	w = exec(mux, "PUT", "/api/path/steps/33/promote", nil)
+	if w.Code != 405 || codeOf(t, w) != "method_not_allowed" {
+		t.Fatalf("expected 405 method_not_allowed, got %d %s", w.Code, codeOf(t, w))
+	}
+	w = exec(mux, "DELETE", "/api/path/steps/33/promote", nil)
+	if w.Code != 405 || codeOf(t, w) != "method_not_allowed" {
+		t.Fatalf("expected 405 method_not_allowed, got %d %s", w.Code, codeOf(t, w))
+	}
+}

@@ -48,6 +48,12 @@ type gapResponse struct {
 	Effective []domain.Skill `json:"effective"`
 }
 
+type promoteResponse struct {
+	Profile domain.Profile  `json:"profile"`
+	Gap     gapResponse     `json:"gap"`
+	Path    domain.PathView `json:"path"`
+}
+
 func (h *handlers) handleTaxonomy(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeError(w, "method_not_allowed", "GET required")
@@ -176,6 +182,10 @@ func (h *handlers) handleStep(w http.ResponseWriter, r *http.Request) {
 		h.handleStepNote(w, r, strings.TrimSuffix(rest, "/notes"))
 		return
 	}
+	if strings.HasSuffix(rest, "/promote") {
+		h.handleStepPromote(w, r, strings.TrimSuffix(rest, "/promote"))
+		return
+	}
 
 	if r.Method != http.MethodPut {
 		writeError(w, "method_not_allowed", "PUT required")
@@ -248,6 +258,38 @@ func (h *handlers) handleStepNote(w http.ResponseWriter, r *http.Request, idStr 
 		return
 	}
 	writeJSON(w, http.StatusOK, pv)
+}
+
+func (h *handlers) handleStepPromote(w http.ResponseWriter, r *http.Request, idStr string) {
+	if r.Method != http.MethodPost {
+		writeError(w, "method_not_allowed", "POST required")
+		return
+	}
+
+	skillID, ok := parseStepSkillID(w, idStr)
+	if !ok {
+		return
+	}
+
+	pv, err := h.svc.PromoteStep(skillID)
+	if err != nil {
+		if verr, ok := domain.AsValidationError(err); ok {
+			writeError(w, verr.Code, verr.Message)
+			return
+		}
+		writeInternal(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, promoteResponse{
+		Profile: pv.Profile,
+		Gap: gapResponse{
+			Automatic: pv.Gap.Automatic,
+			Added:     pv.Gap.Added,
+			Removed:   pv.Gap.Removed,
+			Effective: pv.Gap.Effective,
+		},
+		Path: pv.Path,
+	})
 }
 
 func parseStepSkillID(w http.ResponseWriter, idStr string) (int, bool) {

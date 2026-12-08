@@ -24,7 +24,7 @@ func statusFor(code string) int {
 		"skill_already_in_profile", "invalid_skill_id", "invalid_step_payload",
 		"invalid_provider", "invalid_model", "invalid_base_url", "missing_api_key":
 		return http.StatusBadRequest
-	case "goal_required":
+	case "goal_required", "step_not_completed", "already_promoted":
 		return http.StatusConflict
 	case "request_too_large":
 		return http.StatusRequestEntityTooLarge

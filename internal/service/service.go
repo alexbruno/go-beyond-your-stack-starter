@@ -18,6 +18,14 @@ type GapView struct {
 	Effective []domain.Skill `json:"effective"`
 }
 
+// PromoteView is the consistent snapshot returned by PromoteStep: the updated
+// profile plus the recomputed gap and path, all under one lock.
+type PromoteView struct {
+	Profile domain.Profile
+	Gap     GapView
+	Path    domain.PathView
+}
+
 // Service holds the in-memory profile guarded by a mutex and persists it via
 // a Store. It is the single owner of the state file.
 type Service struct {
@@ -364,4 +372,108 @@ func (s *Service) AddStepNote(skillID int, text string) (domain.PathView, error)
 	s.profile = profile
 
 	return s.pathLocked(), nil
+}
+
+// PromoteStep graduates a completed active path step into the profile at
+// Intermediate. If the skill is already owned at Beginner it is upgraded
+// (preserving Years and Note); otherwise it is appended at Intermediate. The
+// skill id is removed from both gap override sets, and the profile is
+// persisted before returning a consistent profile + gap + path snapshot.
+func (s *Service) PromoteStep(skillID int) (PromoteView, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.profile.Goal == nil {
+		return PromoteView{}, domain.ValidationError{
+			Code:    "goal_required",
+			Field:   "goal",
+			Message: "a goal is required to promote a skill",
+		}
+	}
+
+	// A profile skill at Intermediate/Advanced is always covered for gap
+	// purposes (see coveredProfileSkills), so it can never be an effective-gap
+	// step. Checking the profile level before the step guards keeps this branch
+	// reachable and encodes the invariant that promotion never downgrades or
+	// duplicates, independently of whether the skill is still on the path.
+	profile := cloneProfile(s.profile)
+	idx := -1
+	for i := range profile.Skills {
+		if profile.Skills[i].SkillID != skillID {
+			continue
+		}
+		idx = i
+		if profile.Skills[i].Level == domain.Intermediate || profile.Skills[i].Level == domain.Advanced {
+			return PromoteView{}, domain.ValidationError{
+				Code:    "already_promoted",
+				Field:   "skillId",
+				Message: "skill is already Intermediate or Advanced in the profile",
+			}
+		}
+		break
+	}
+
+	if !s.isActiveStepLocked(skillID) {
+		return PromoteView{}, domain.ValidationError{
+			Code:    "step_not_found",
+			Field:   "skillId",
+			Message: fmt.Sprintf("skill id %d is not an active path step", skillID),
+		}
+	}
+
+	prog, ok := s.profile.Progress[skillID]
+	if !ok || !prog.Completed {
+		return PromoteView{}, domain.ValidationError{
+			Code:    "step_not_completed",
+			Field:   "skillId",
+			Message: "only completed steps can be promoted",
+		}
+	}
+
+	if idx >= 0 {
+		// Upgrade the owned Beginner skill, preserving Years and Note.
+		profile.Skills[idx].Level = domain.Intermediate
+	} else {
+		profile.Skills = append(profile.Skills, domain.ProfileSkill{
+			SkillID: skillID,
+			Level:   domain.Intermediate,
+			Years:   0,
+			Note:    "",
+		})
+	}
+
+	profile.GapOverrides = domain.GapOverrides{
+		Added:   withoutID(profile.GapOverrides.Added, skillID),
+		Removed: withoutID(profile.GapOverrides.Removed, skillID),
+	}
+
+	if err := domain.ValidateProfile(profile, s.tax); err != nil {
+		return PromoteView{}, err
+	}
+
+	if err := s.store.Save(profile); err != nil {
+		return PromoteView{}, fmt.Errorf("save promoted skill: %w", err)
+	}
+	s.profile = cloneProfile(profile)
+
+	gap, gerr := s.gapLocked()
+	if gerr != nil {
+		return PromoteView{}, gerr
+	}
+	return PromoteView{
+		Profile: cloneProfile(s.profile),
+		Gap:     gap,
+		Path:    s.pathLocked(),
+	}, nil
+}
+
+// withoutID returns a copy of ids with id removed; the result is never nil.
+func withoutID(ids []int, id int) []int {
+	out := make([]int, 0, len(ids))
+	for _, x := range ids {
+		if x != id {
+			out = append(out, x)
+		}
+	}
+	return out
 }
