@@ -11,6 +11,7 @@ let planFingerprint = null;      // fingerprint of the last generated AI plan
 let simulateFailure = false;     // failure toggle (not persisted)
 let lastAIMode = null;           // last AI result mode: "ai" | "fallback" | null
 const expandedProfileSkills = new Set(); // skillIds whose profile editor stays open across re-renders
+const expandedPathSteps = new Set();     // skillIds whose study notes panel stays open across re-renders
 let feedbackTimer = null;
 
 // @jsweb/ui reactive sidebar summary (CDN, D11/D13).
@@ -956,45 +957,137 @@ function renderPathPhases() {
 
       const actions = document.createElement("div");
       actions.className = "path-actions";
+      const notes = Array.isArray(s.notes) ? s.notes : [];
+      const isExpanded = expandedPathSteps.has(s.skill.id);
+      const detailId = "step-detail-" + s.skill.id;
+      const noteInputId = "step-note-input-" + s.skill.id;
+
       if (!isNext) {
         const tag = document.createElement("span");
         tag.className = "path-tag";
         tag.textContent = "#" + pathRoot(s.skill.id);
         actions.appendChild(tag);
-      } else {
-        const startBtn = document.createElement("button");
-        startBtn.type = "button";
-        startBtn.textContent = "Start module";
-        startBtn.className = "btn primary start-btn";
-        startBtn.onclick = () => {
-          detail.classList.remove("hidden");
-          detail.querySelector(".path-note-input").focus();
-        };
-        actions.appendChild(startBtn);
       }
+
+      const noteTriggerBtn = document.createElement("button");
+      noteTriggerBtn.type = "button";
+      noteTriggerBtn.textContent = notes.length > 0 ? "Study notes (" + notes.length + ")" : "Add study note";
+      noteTriggerBtn.className = isNext ? "btn primary start-btn" : "btn ghost step-note-btn";
+      noteTriggerBtn.setAttribute("aria-expanded", String(isExpanded));
+      noteTriggerBtn.setAttribute("aria-controls", detailId);
+      actions.appendChild(noteTriggerBtn);
       li.appendChild(actions);
 
       const detail = document.createElement("div");
-      detail.className = "step-detail hidden";
-      detail.innerHTML =
-        '<div class="step-detail-inner">' +
-        '<label class="detail-label">Note</label>' +
-        '<input type="text" class="path-note-input" placeholder="Note…" value="' + (s.note || "") + '">' +
-        '<button class="btn secondary mark-complete">' + (completed ? "Mark incomplete" : "Mark complete") + '</button>' +
-        '</div>';
+      detail.id = detailId;
+      detail.className = "step-detail" + (isExpanded ? "" : " hidden");
+
+      const detailInner = document.createElement("div");
+      detailInner.className = "step-detail-inner";
+
+      const composer = document.createElement("div");
+      composer.className = "step-note-composer";
+
+      const noteLbl = document.createElement("label");
+      noteLbl.className = "detail-label";
+      noteLbl.htmlFor = noteInputId;
+      noteLbl.textContent = "NEW STUDY NOTE";
+      composer.appendChild(noteLbl);
+
+      const noteInp = document.createElement("input");
+      noteInp.id = noteInputId;
+      noteInp.type = "text";
+      noteInp.className = "path-note-input";
+      noteInp.placeholder = "Log a takeaway, resource, or milestone…";
+      noteInp.maxLength = 280;
+      noteInp.oninput = () => clearErrorFeedback();
+      composer.appendChild(noteInp);
+
+      const detailActions = document.createElement("div");
+      detailActions.className = "step-detail-actions";
+
+      const saveBtn = document.createElement("button");
+      saveBtn.type = "button";
+      saveBtn.className = "btn primary step-save-note";
+      saveBtn.textContent = "Save note";
+      detailActions.appendChild(saveBtn);
+
+      const mcBtn = document.createElement("button");
+      mcBtn.type = "button";
+      mcBtn.className = "btn secondary mark-complete";
+      mcBtn.textContent = completed ? "Mark incomplete" : "Mark complete";
+      detailActions.appendChild(mcBtn);
+
+      composer.appendChild(detailActions);
+      detailInner.appendChild(composer);
+
+      if (notes.length === 0) {
+        const emptyHint = document.createElement("p");
+        emptyHint.className = "step-notes-empty";
+        emptyHint.textContent = "No study notes yet. Save a note to track your progress.";
+        detailInner.appendChild(emptyHint);
+      } else {
+        const timeline = document.createElement("ol");
+        timeline.className = "step-notes-timeline";
+        timeline.setAttribute("aria-label", "Study notes for " + s.skill.name);
+        for (const n of notes) {
+          const item = document.createElement("li");
+          item.className = "step-note-item";
+          const formattedTime = formatNoteTime(n.createdAt);
+          if (formattedTime) {
+            const timeEl = document.createElement("time");
+            timeEl.className = "step-note-time";
+            timeEl.dateTime = n.createdAt;
+            timeEl.textContent = formattedTime;
+            item.appendChild(timeEl);
+          }
+          const bodyEl = document.createElement("p");
+          bodyEl.className = "step-note-text";
+          bodyEl.textContent = n.text || "";
+          item.appendChild(bodyEl);
+          timeline.appendChild(item);
+        }
+        detailInner.appendChild(timeline);
+      }
+
+      detail.appendChild(detailInner);
       li.appendChild(detail);
+
+      function setExpanded(open) {
+        if (open) expandedPathSteps.add(s.skill.id);
+        else expandedPathSteps.delete(s.skill.id);
+        detail.classList.toggle("hidden", !open);
+        noteTriggerBtn.setAttribute("aria-expanded", String(open));
+      }
+
+      noteTriggerBtn.onclick = () => {
+        const nextOpen = !expandedPathSteps.has(s.skill.id);
+        setExpanded(nextOpen);
+        if (nextOpen) noteInp.focus();
+      };
+
       label.style.cursor = "pointer";
-      label.onclick = () => detail.classList.toggle("hidden");
+      label.onclick = () => setExpanded(!expandedPathSteps.has(s.skill.id));
 
-      const noteInp = detail.querySelector(".path-note-input");
-      noteInp.onchange = (function (id, completed) {
-        return () => withBusy(noteInp, "Saving…", () => updateStep(id, completed, noteInp.value))();
-      })(s.skill.id, completed);
+      const doSaveNote = withBusy(saveBtn, "Saving…", async () => {
+        const ok = await addStepNote(s.skill.id, noteInp.value);
+        if (ok) {
+          noteInp.value = "";
+        } else {
+          noteInp.focus();
+        }
+      });
+      saveBtn.onclick = doSaveNote;
+      noteInp.onkeydown = (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          doSaveNote(ev);
+        }
+      };
 
-      const mcBtn = detail.querySelector(".mark-complete");
-      mcBtn.onclick = (function (id, completed) {
-        return () => withBusy(mcBtn, completed ? "Updating…" : "Completing…", () => updateStep(id, !completed, noteInp.value))();
-      })(s.skill.id, completed);
+      mcBtn.onclick = withBusy(mcBtn, completed ? "Updating…" : "Completing…", () =>
+        updateStep(s.skill.id, !completed, s.note || "")
+      );
 
       listEl.appendChild(li);
     }
@@ -1003,8 +1096,40 @@ function renderPathPhases() {
   }
 }
 
-function startModule(s) {
-  showFeedback("success", "Started " + s.skill.name);
+function formatNoteTime(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const opts = {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  };
+  if (d.getFullYear() !== new Date().getFullYear()) {
+    opts.year = "numeric";
+  }
+  return d.toLocaleString(undefined, opts);
+}
+
+async function addStepNote(id, text) {
+  const trimmed = (text || "").trim();
+  if (!trimmed) {
+    showFeedback("error", "Please enter a study note before saving");
+    return false;
+  }
+  const res = await fetchJSON("/api/path/steps/" + id + "/notes", "POST", { text: trimmed });
+  if (!res.ok) {
+    showFeedback("error", res.message || "Failed to save study note");
+    return false;
+  }
+  path = res.data;
+  expandedPathSteps.add(id);
+  renderPath();
+  renderSummary();
+  showFeedback("success", "Study note saved");
+  checkPlanOutdated();
+  return true;
 }
 async function updateStep(id, completed, note) {
   const res = await fetchJSON("/api/path/steps/" + id, "PUT", { completed: completed, note: note });

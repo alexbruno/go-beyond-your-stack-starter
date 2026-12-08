@@ -61,11 +61,18 @@ type GapOverrides struct {
 	Removed []int `json:"removed"`
 }
 
+// StepNote is a single timestamped study note entry for a learning path step.
+type StepNote struct {
+	Text      string `json:"text"`
+	CreatedAt string `json:"createdAt"`
+}
+
 // StepProgress is the persisted completion state and optional note for one
 // skill step. It is keyed by skill ID in Profile.Progress.
 type StepProgress struct {
-	Completed bool   `json:"completed"`
-	Note      string `json:"note"` // trimmed, <= 280 runes
+	Completed bool       `json:"completed"`
+	Note      string     `json:"note"` // trimmed, <= 280 runes
+	Notes     []StepNote `json:"notes,omitempty"`
 }
 
 // Profile is the user's skill profile.

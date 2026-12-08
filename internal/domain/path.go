@@ -45,6 +45,7 @@ type PathStep struct {
 	Role                 StepRole            `json:"role"`
 	Completed            bool                `json:"completed"`
 	Note                 string              `json:"note"`
+	Notes                []StepNote          `json:"notes"`
 	StudyFocus           StudyFocus          `json:"studyFocus"`
 	PendingPrerequisites []Skill             `json:"pendingPrerequisites"`
 	ContextPrerequisites []Skill             `json:"contextPrerequisites"`
@@ -126,9 +127,16 @@ func BuildPath(tax *Taxonomy, gap []*Skill, goal *Goal, overrides GapOverrides,
 		}
 
 		// Progress.
+		step.Notes = []StepNote{}
 		if prog, ok := progress[s.ID]; ok {
 			step.Completed = prog.Completed
 			step.Note = prog.Note
+			if len(prog.Notes) > 0 {
+				step.Notes = make([]StepNote, len(prog.Notes))
+				copy(step.Notes, prog.Notes)
+			} else if prog.Note != "" {
+				step.Notes = []StepNote{{Text: prog.Note}}
+			}
 		}
 
 		// Ancestor context (SPEC §8.3 / D8 / A6).

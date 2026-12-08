@@ -37,6 +37,10 @@ type stepRequest struct {
 	Note      string `json:"note"` // full replacement; omitted means empty
 }
 
+type stepNoteRequest struct {
+	Text string `json:"text"`
+}
+
 type gapResponse struct {
 	Automatic []domain.Skill `json:"automatic"`
 	Added     []domain.Skill `json:"added"`
@@ -162,25 +166,24 @@ func (h *handlers) handlePath(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handlers) handleStep(w http.ResponseWriter, r *http.Request) {
+	const prefix = "/api/path/steps/"
+	if !strings.HasPrefix(r.URL.Path, prefix) {
+		writeError(w, "not_found", "unknown path")
+		return
+	}
+	rest := r.URL.Path[len(prefix):]
+	if strings.HasSuffix(rest, "/notes") {
+		h.handleStepNote(w, r, strings.TrimSuffix(rest, "/notes"))
+		return
+	}
+
 	if r.Method != http.MethodPut {
 		writeError(w, "method_not_allowed", "PUT required")
 		return
 	}
 
-	const prefix = "/api/path/steps/"
-	idStr := r.URL.Path
-	if !strings.HasPrefix(idStr, prefix) {
-		writeError(w, "not_found", "unknown path")
-		return
-	}
-	idStr = idStr[len(prefix):]
-	if idStr == "" || strings.Contains(idStr, "/") {
-		writeError(w, "invalid_skill_id", "skill id must be an integer")
-		return
-	}
-	skillID, err := strconv.Atoi(idStr)
-	if err != nil {
-		writeError(w, "invalid_skill_id", "skill id must be an integer")
+	skillID, ok := parseStepSkillID(w, rest)
+	if !ok {
 		return
 	}
 
@@ -210,6 +213,54 @@ func (h *handlers) handleStep(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, pv)
+}
+
+func (h *handlers) handleStepNote(w http.ResponseWriter, r *http.Request, idStr string) {
+	if r.Method != http.MethodPost {
+		writeError(w, "method_not_allowed", "POST required")
+		return
+	}
+
+	skillID, ok := parseStepSkillID(w, idStr)
+	if !ok {
+		return
+	}
+
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		writeError(w, "invalid_json", "could not read request body")
+		return
+	}
+
+	var req stepNoteRequest
+	if err := MustReadJSON(body, &req); err != nil {
+		writeError(w, "invalid_json", "malformed request body: "+err.Error())
+		return
+	}
+
+	pv, err := h.svc.AddStepNote(skillID, req.Text)
+	if err != nil {
+		if verr, ok := domain.AsValidationError(err); ok {
+			writeError(w, verr.Code, verr.Message)
+			return
+		}
+		writeInternal(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, pv)
+}
+
+func parseStepSkillID(w http.ResponseWriter, idStr string) (int, bool) {
+	if idStr == "" || strings.Contains(idStr, "/") {
+		writeError(w, "invalid_skill_id", "skill id must be an integer")
+		return 0, false
+	}
+	skillID, err := strconv.Atoi(idStr)
+	if err != nil {
+		writeError(w, "invalid_skill_id", "skill id must be an integer")
+		return 0, false
+	}
+	return skillID, true
 }
 
 func (h *handlers) handleStatic(w http.ResponseWriter, r *http.Request) {

@@ -1741,7 +1741,7 @@ button.ghost:hover,
 }
 .path-actions {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
   margin-left: auto;
   flex-shrink: 0;
@@ -1790,6 +1790,13 @@ button.ghost:hover,
   font-size: 14px;
   line-height: 20px;
 }
+.step-note-btn {
+  white-space: nowrap;
+  padding: 5px 10px;
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 500;
+}
 .path-tag {
   font-family: var(--font-body);
   font-size: 12px;
@@ -1797,7 +1804,6 @@ button.ghost:hover,
   font-weight: 500;
   color: var(--muted);
   white-space: nowrap;
-  padding-top: 2px;
 }
 .next-badge {
   background: var(--accent);
@@ -1835,20 +1841,27 @@ button.ghost:hover,
 }
 .step-detail {
   flex-basis: 100%;
-  margin-top: 8px;
-  padding: 10px 14px;
-  background: var(--surface-3);
+  margin-top: 6px;
+  padding: 14px 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
   border-radius: var(--radius-sm);
 }
 .step-detail-inner {
   display: flex;
   flex-direction: column;
+  gap: 12px;
+}
+.step-note-composer {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
 }
 .detail-label {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -1858,13 +1871,91 @@ button.ghost:hover,
   background: var(--surface);
   color: var(--text);
   border-radius: var(--radius-sm);
-  padding: 6px 10px;
-  font-size: 13px;
+  padding: 8px 12px;
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 20px;
 }
 .path-note-input:focus-visible {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.step-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.step-save-note,
+.step-detail-actions .mark-complete {
+  padding: 7px 14px;
+  font-size: 13.5px;
+  line-height: 18px;
+}
+.step-notes-empty {
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.step-notes-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.step-note-item {
+  position: relative;
+  padding: 0 0 12px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.step-note-item:last-child {
+  padding-bottom: 0;
+}
+.step-note-item::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--surface-2);
+  z-index: 1;
+}
+.step-note-item:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 15px;
+  bottom: 0;
+  width: 1px;
+  background: var(--line);
+}
+.step-note-time {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.step-note-text {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  line-height: 19px;
+  color: var(--text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
 /* ---------- AI result ---------- */
@@ -2105,13 +2196,20 @@ summary:focus-visible {
   .suggest-actions {
     justify-content: flex-end;
   }
+  .path-step,
   .path-step.next {
     flex-direction: column;
     align-items: stretch;
   }
+  .path-step .path-actions,
   .path-step.next .path-actions {
     margin-left: 30px;
     justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+  .step-detail {
+    flex-basis: auto;
+    width: 100%;
   }
   .content-grid {
     margin: 0;

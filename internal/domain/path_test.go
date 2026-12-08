@@ -390,3 +390,45 @@ func TestBuildPathDeterministic(t *testing.T) {
 		t.Fatalf("BuildPath is not deterministic:\n a=%+v\n b=%+v", a, b)
 	}
 }
+
+func TestBuildPathNotesNonNilAndLegacySynthesis(t *testing.T) {
+	tax := pathTax(t)
+	goal := &Goal{Type: RoleType, Description: "x", TargetSkills: []int{113}}
+	profile := map[int]ProfileSkill{7: {SkillID: 7, Level: Advanced}}
+
+	// Step 33 has legacy Note without Notes -> synthesized as 1 entry.
+	// Step 113 has no progress -> non-nil empty []StepNote{}.
+	progress := map[int]StepProgress{
+		33: {Completed: false, Note: "legacy note"},
+	}
+	view := BuildPath(tax, []*Skill{tax.SkillByID(33), tax.SkillByID(113)},
+		goal, GapOverrides{}, profile, progress)
+
+	if len(view.Steps) != 2 {
+		t.Fatalf("expected 2 steps, got %d", len(view.Steps))
+	}
+	if view.Steps[0].Notes == nil || len(view.Steps[0].Notes) != 1 ||
+		view.Steps[0].Notes[0].Text != "legacy note" || view.Steps[0].Notes[0].CreatedAt != "" {
+		t.Fatalf("expected synthesized legacy note for step 33, got %+v", view.Steps[0].Notes)
+	}
+	if view.Steps[1].Notes == nil || len(view.Steps[1].Notes) != 0 {
+		t.Fatalf("expected non-nil empty notes for step 113, got %#v", view.Steps[1].Notes)
+	}
+
+	// Explicit Notes take precedence and are copied without aliasing.
+	srcNotes := []StepNote{
+		{Text: "newest", CreatedAt: "2026-12-08T10:00:00Z"},
+		{Text: "older", CreatedAt: "2026-12-08T09:00:00Z"},
+	}
+	progress[33] = StepProgress{Completed: true, Note: "newest", Notes: srcNotes}
+	view2 := BuildPath(tax, []*Skill{tax.SkillByID(33), tax.SkillByID(113)},
+		goal, GapOverrides{}, profile, progress)
+
+	if !reflect.DeepEqual(view2.Steps[0].Notes, srcNotes) {
+		t.Fatalf("expected explicit notes %+v, got %+v", srcNotes, view2.Steps[0].Notes)
+	}
+	view2.Steps[0].Notes[0].Text = "mutated"
+	if srcNotes[0].Text != "newest" {
+		t.Fatal("BuildPath aliased StepProgress.Notes slice")
+	}
+}

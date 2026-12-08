@@ -58,6 +58,13 @@ func cloneProgress(src map[int]domain.StepProgress) map[int]domain.StepProgress 
 	}
 	out := make(map[int]domain.StepProgress, len(src))
 	for id, prog := range src {
+		if len(prog.Notes) > 0 {
+			notes := make([]domain.StepNote, len(prog.Notes))
+			copy(notes, prog.Notes)
+			prog.Notes = notes
+		} else {
+			prog.Notes = nil
+		}
 		out[id] = prog
 	}
 	return out

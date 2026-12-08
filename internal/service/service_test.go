@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/alexbruno/go-beyond-your-stack-starter/internal/domain"
 	"github.com/alexbruno/go-beyond-your-stack-starter/internal/storage"
@@ -614,5 +615,135 @@ func TestServiceSaveProfileFiltersAddedOwned(t *testing.T) {
 	gv, _ = svc.Gap()
 	if len(gv.Added) != 0 {
 		t.Fatalf("expected added to be empty (13 now owned), got %v", ids(gv.Added))
+	}
+}
+
+func TestServiceAddStepNoteTimelineAndValidation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	fs := storage.NewFileStore(path)
+	tax := mustTax(t)
+	svc, err := NewService(fs, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// No goal -> goal_required.
+	if _, err := svc.AddStepNote(33, "note"); code(err) != "goal_required" {
+		t.Fatalf("expected goal_required, got %v", err)
+	}
+
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{{SkillID: 7, Level: domain.Advanced, Years: 5}},
+		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Inactive skill -> step_not_found.
+	if _, err := svc.AddStepNote(7, "note"); code(err) != "step_not_found" {
+		t.Fatalf("expected step_not_found, got %v", err)
+	}
+
+	// Blank or whitespace-only -> invalid_note.
+	for _, blank := range []string{"", "   ", "\t\n"} {
+		if _, err := svc.AddStepNote(33, blank); code(err) != "invalid_note" {
+			t.Fatalf("blank %q: expected invalid_note, got %v", blank, err)
+		}
+	}
+
+	// Over-long -> invalid_note.
+	if _, err := svc.AddStepNote(33, strings.Repeat("a", domain.MaxNoteRunes+1)); code(err) != "invalid_note" {
+		t.Fatalf("over-long: expected invalid_note, got %v", err)
+	}
+
+	// Padded 280 runes is accepted after trimming.
+	padded := "  " + strings.Repeat("a", domain.MaxNoteRunes) + "  "
+	if _, err := svc.AddStepNote(113, padded); err != nil {
+		t.Fatalf("expected padded 280-rune note accepted, got %v", err)
+	}
+
+	// Add two notes to step 33 and verify newest-first order, RFC3339 timestamp, and persistence.
+	pv, err := svc.AddStepNote(33, "  first takeaway  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pv, err = svc.AddStepNote(33, "second takeaway")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pv.Steps) != 2 || pv.Steps[0].Skill.ID != 33 {
+		t.Fatalf("unexpected steps: %+v", pv.Steps)
+	}
+	notes := pv.Steps[0].Notes
+	if len(notes) != 2 || notes[0].Text != "second takeaway" || notes[1].Text != "first takeaway" {
+		t.Fatalf("expected newest-first [second, first], got %+v", notes)
+	}
+	for i, n := range notes {
+		if _, err := time.Parse(time.RFC3339, n.CreatedAt); err != nil {
+			t.Fatalf("note[%d] invalid RFC3339 timestamp %q: %v", i, n.CreatedAt, err)
+		}
+	}
+	if pv.Steps[0].Note != "second takeaway" {
+		t.Fatalf("expected latest note summary 'second takeaway', got %q", pv.Steps[0].Note)
+	}
+
+	// Reload from FileStore and verify notes persisted cleanly.
+	svc2, err := NewService(fs, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pv2, err := svc2.Path()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(pv2.Steps[0].Notes, notes) {
+		t.Fatalf("persisted notes mismatch: got %+v, want %+v", pv2.Steps[0].Notes, notes)
+	}
+}
+
+func TestServiceUpdateStepPreservesNotesAndDeepCopies(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{{SkillID: 7, Level: domain.Advanced, Years: 5}},
+		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := svc.AddStepNote(33, "milestone 1"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Marking completed preserves Notes.
+	pv, err := svc.UpdateStep(33, true, "done")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !pv.Steps[0].Completed || len(pv.Steps[0].Notes) != 1 || pv.Steps[0].Notes[0].Text != "milestone 1" {
+		t.Fatalf("expected completed step to preserve notes, got %+v", pv.Steps[0])
+	}
+
+	// Unmarking with empty note still preserves entry and Notes because len(Notes) > 0.
+	pv, err = svc.UpdateStep(33, false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pv.Steps[0].Completed || len(pv.Steps[0].Notes) != 1 || pv.Steps[0].Notes[0].Text != "milestone 1" {
+		t.Fatalf("expected unmark to preserve notes, got %+v", pv.Steps[0])
+	}
+
+	// Profile() deep-copies Notes slice.
+	prof, err := svc.Profile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	prof.Progress[33].Notes[0].Text = "mutated"
+	prof2, err := svc.Profile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prof2.Progress[33].Notes[0].Text != "milestone 1" {
+		t.Fatal("Profile() aliased StepProgress.Notes slice")
 	}
 }

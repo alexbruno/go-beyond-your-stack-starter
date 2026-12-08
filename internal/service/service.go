@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/alexbruno/go-beyond-your-stack-starter/internal/domain"
@@ -223,6 +224,26 @@ func (s *Service) pathLocked() domain.PathView {
 		s.profile.GapOverrides, profile, s.profile.Progress)
 }
 
+func (s *Service) isActiveStepLocked(skillID int) bool {
+	profileSkills := make(map[int]struct{}, len(s.profile.Skills))
+	for _, sk := range s.profile.Skills {
+		profileSkills[sk.SkillID] = struct{}{}
+	}
+	var targetSkills []int
+	if s.profile.Goal != nil {
+		targetSkills = append([]int{}, s.profile.Goal.TargetSkills...)
+	}
+	_, _, _, effective := domain.Gap(s.tax, targetSkills,
+		s.profile.GapOverrides.Added, s.profile.GapOverrides.Removed, profileSkills)
+
+	for _, sk := range effective {
+		if sk.ID == skillID {
+			return true
+		}
+	}
+	return false
+}
+
 // UpdateStep sets completion/note for an active step, persists, and returns
 // the recomputed path view.
 func (s *Service) UpdateStep(skillID int, completed bool, note string) (domain.PathView, error) {
@@ -237,26 +258,7 @@ func (s *Service) UpdateStep(skillID int, completed bool, note string) (domain.P
 		}
 	}
 
-	profileSkills := make(map[int]struct{}, len(s.profile.Skills))
-	for _, sk := range s.profile.Skills {
-		profileSkills[sk.SkillID] = struct{}{}
-	}
-	var targetSkills []int
-	if s.profile.Goal != nil {
-		targetSkills = append([]int{}, s.profile.Goal.TargetSkills...)
-	}
-	_, _, _, effective := domain.Gap(s.tax, targetSkills,
-		s.profile.GapOverrides.Added, s.profile.GapOverrides.Removed, profileSkills)
-
-	// The skill must be an active step.
-	active := false
-	for _, sk := range effective {
-		if sk.ID == skillID {
-			active = true
-			break
-		}
-	}
-	if !active {
+	if !s.isActiveStepLocked(skillID) {
 		return domain.PathView{}, domain.ValidationError{
 			Code:    "step_not_found",
 			Field:   "skillId",
@@ -273,23 +275,80 @@ func (s *Service) UpdateStep(skillID int, completed bool, note string) (domain.P
 		}
 	}
 
-	progress := make(map[int]domain.StepProgress, len(s.profile.Progress))
-	for id, prog := range s.profile.Progress {
-		progress[id] = prog
-	}
-	if completed {
-		progress[skillID] = domain.StepProgress{Completed: true, Note: note}
-	} else if note == "" {
-		// Unmark with no note: drop the entry entirely.
+	progress := cloneProgress(s.profile.Progress)
+	existing := progress[skillID]
+	if !completed && note == "" && len(existing.Notes) == 0 {
+		// Unmark with no note and no timeline entries: drop the entry entirely.
 		delete(progress, skillID)
 	} else {
-		progress[skillID] = domain.StepProgress{Completed: false, Note: note}
+		existing.Completed = completed
+		existing.Note = note
+		progress[skillID] = existing
 	}
 
 	profile := cloneProfile(s.profile)
 	profile.Progress = progress
 	if err := s.store.Save(profile); err != nil {
 		return domain.PathView{}, fmt.Errorf("save step progress: %w", err)
+	}
+	s.profile = profile
+
+	return s.pathLocked(), nil
+}
+
+// AddStepNote prepends a timestamped study note to an active step's timeline,
+// updates its latest note summary, persists atomically, and returns the
+// recomputed path view.
+func (s *Service) AddStepNote(skillID int, text string) (domain.PathView, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.profile.Goal == nil {
+		return domain.PathView{}, domain.ValidationError{
+			Code:    "goal_required",
+			Field:   "goal",
+			Message: "a goal is required to add step notes",
+		}
+	}
+
+	if !s.isActiveStepLocked(skillID) {
+		return domain.PathView{}, domain.ValidationError{
+			Code:    "step_not_found",
+			Field:   "skillId",
+			Message: fmt.Sprintf("skill id %d is not an active path step", skillID),
+		}
+	}
+
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return domain.PathView{}, domain.ValidationError{
+			Code:    "invalid_note",
+			Field:   "text",
+			Message: "note must not be blank",
+		}
+	}
+	if utf8.RuneCountInString(text) > domain.MaxNoteRunes {
+		return domain.PathView{}, domain.ValidationError{
+			Code:    "invalid_note",
+			Field:   "text",
+			Message: "note must be at most 280 runes",
+		}
+	}
+
+	progress := cloneProgress(s.profile.Progress)
+	prog := progress[skillID]
+	entry := domain.StepNote{
+		Text:      text,
+		CreatedAt: time.Now().UTC().Format(time.RFC3339),
+	}
+	prog.Notes = append([]domain.StepNote{entry}, prog.Notes...)
+	prog.Note = text
+	progress[skillID] = prog
+
+	profile := cloneProfile(s.profile)
+	profile.Progress = progress
+	if err := s.store.Save(profile); err != nil {
+		return domain.PathView{}, fmt.Errorf("save step note: %w", err)
 	}
 	s.profile = profile
 

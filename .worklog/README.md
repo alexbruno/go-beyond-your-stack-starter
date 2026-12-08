@@ -176,6 +176,15 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Commits:** `60d38e5` (first Pathflow commit carries `Decision: D13`); `d9e229e` (review fixes); `ec07387` (design fidelity, interactions, responsive); `a5f69db` (Analyze Skill Gaps saves and opens the gap).
 - **Looking back:** Pathflow is implemented with the 288px sidebar summary, real `@jsweb/ui` directives (no fallback), matched/partial/missing heuristics, a one-card profile with the add-skill combobox, a separate gap metric card, phased path, and a two-column AI Coach. The estimates are deterministic and labeled “estimated”. Process note: `0bb8260` and `d9e229e` have misleading subjects (D12/Quiet) but implement D13; history is preserved forward-only and future D13 work uses accurate subjects.
 
+### D14. Timestamped per-step study notes timeline (interaction & data design)
+
+- **When:** day 2 (B4 follow-up)
+- **Area:** UX, interaction design, domain, API
+- **Context:** A single editable note per step overwrites prior takeaways and conflates saving a note with completing a step. Learners benefit from a personal chronological study log per skill.
+- **Choice:** Replace the single-note editor with an append-only timeline: `Add study note` / `Study notes (N)` opens a persistent panel with a new-note input, two explicit actions (`Save note` and `Mark complete`/`Mark incomplete`), and a newest-first timeline below. In Go, add `StepNote{Text, CreatedAt}` (RFC3339 UTC captured server-side) and `Notes []StepNote` to `StepProgress`/`PathStep`, expose `POST /api/path/steps/{skillId}/notes`, preserve `Notes` across completion toggles, and synthesize legacy single `Note` entries into the timeline while keeping `state.json` v2 backward-compatible.
+- **Why:** Decouples note-taking from completion, preserves study history across restarts and path adaptations, uses stdlib only, and requires zero breaking schema migration.
+- **Agent's role:** The project author designed the interaction and timeline behavior; the Architect specified the additive v2 model/API and delegated implementation to Developer subagents.
+
 ## Anything else
 
 - Starter files (`README.md`, `skills.json`, `STACK_TIERS.md`, `.worklog/README.md`) were imported from the hackathon starter repo alongside `AGENTS.md` and `data/.gitignore` for local-only runtime config.

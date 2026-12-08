@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alexbruno/go-beyond-your-stack-starter/internal/domain"
 	"github.com/alexbruno/go-beyond-your-stack-starter/internal/service"
@@ -659,6 +660,121 @@ func TestPathMethodNotAllowed(t *testing.T) {
 	w = exec(mux, "GET", "/api/path/steps/33", nil)
 	if w.Code != 405 || codeOf(t, w) != "method_not_allowed" {
 		t.Fatalf("expected 405 for GET on step, got %d %s", w.Code, codeOf(t, w))
+	}
+	w = exec(mux, "GET", "/api/path/steps/33/notes", nil)
+	if w.Code != 405 || codeOf(t, w) != "method_not_allowed" {
+		t.Fatalf("expected 405 for GET on step notes, got %d %s", w.Code, codeOf(t, w))
+	}
+	w = exec(mux, "PUT", "/api/path/steps/33/notes", map[string]any{"text": "x"})
+	if w.Code != 405 || codeOf(t, w) != "method_not_allowed" {
+		t.Fatalf("expected 405 for PUT on step notes, got %d %s", w.Code, codeOf(t, w))
+	}
+}
+
+func TestPathStepNotePost(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax, nil)
+	setSpecProfile(t, mux)
+
+	// Add first note (trimmed).
+	w := exec(mux, "POST", "/api/path/steps/33/notes", map[string]any{"text": "  first takeaway  "})
+	if w.Code != 200 {
+		t.Fatalf("expected 200, got %d %s", w.Code, w.Body.String())
+	}
+	b := bodyOf(t, w)
+	steps := b["steps"].([]any)
+	s0 := steps[0].(map[string]any)
+	notes := s0["notes"].([]any)
+	if len(notes) != 1 {
+		t.Fatalf("expected 1 note, got %d", len(notes))
+	}
+	n0 := notes[0].(map[string]any)
+	if n0["text"] != "first takeaway" {
+		t.Fatalf("expected trimmed note 'first takeaway', got %v", n0["text"])
+	}
+	if _, err := time.Parse(time.RFC3339, n0["createdAt"].(string)); err != nil {
+		t.Fatalf("expected valid RFC3339 createdAt, got %v: %v", n0["createdAt"], err)
+	}
+	if s0["note"] != "first takeaway" {
+		t.Fatalf("expected step note 'first takeaway', got %v", s0["note"])
+	}
+
+	// Add second note -> newest-first.
+	w = exec(mux, "POST", "/api/path/steps/33/notes", map[string]any{"text": "second takeaway"})
+	if w.Code != 200 {
+		t.Fatalf("expected 200, got %d %s", w.Code, w.Body.String())
+	}
+	b = bodyOf(t, w)
+	steps = b["steps"].([]any)
+	s0 = steps[0].(map[string]any)
+	notes = s0["notes"].([]any)
+	if len(notes) != 2 {
+		t.Fatalf("expected 2 notes, got %d", len(notes))
+	}
+	if notes[0].(map[string]any)["text"] != "second takeaway" || notes[1].(map[string]any)["text"] != "first takeaway" {
+		t.Fatalf("expected newest-first ordering, got %+v", notes)
+	}
+
+	// Toggling completion via PUT preserves timeline notes.
+	w = exec(mux, "PUT", "/api/path/steps/33", map[string]any{"completed": true, "note": "done"})
+	if w.Code != 200 {
+		t.Fatalf("expected 200, got %d %s", w.Code, w.Body.String())
+	}
+	w = exec(mux, "PUT", "/api/path/steps/33", map[string]any{"completed": false, "note": ""})
+	if w.Code != 200 {
+		t.Fatalf("expected 200, got %d %s", w.Code, w.Body.String())
+	}
+	b = bodyOf(t, w)
+	s0 = b["steps"].([]any)[0].(map[string]any)
+	notes = s0["notes"].([]any)
+	if len(notes) != 2 {
+		t.Fatalf("expected 2 notes preserved after completion toggle, got %d", len(notes))
+	}
+}
+
+func TestPathStepNoteValidation(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax, nil)
+
+	// No goal -> 409 goal_required.
+	w := exec(mux, "POST", "/api/path/steps/33/notes", map[string]any{"text": "hello"})
+	if w.Code != 409 || codeOf(t, w) != "goal_required" {
+		t.Fatalf("expected 409 goal_required, got %d %s", w.Code, w.Body.String())
+	}
+
+	setSpecProfile(t, mux)
+
+	cases := []struct {
+		name string
+		path string
+		body map[string]any
+		code string
+		http int
+	}{
+		{"blank note", "/api/path/steps/33/notes", map[string]any{"text": "   "}, "invalid_note", 400},
+		{"missing text", "/api/path/steps/33/notes", map[string]any{}, "invalid_note", 400},
+		{"over-long note", "/api/path/steps/33/notes", map[string]any{"text": strings.Repeat("a", 281)}, "invalid_note", 400},
+		{"inactive skill", "/api/path/steps/52/notes", map[string]any{"text": "hello"}, "step_not_found", 404},
+		{"bad skill id", "/api/path/steps/abc/notes", map[string]any{"text": "hello"}, "invalid_skill_id", 400},
+		{"nested skill id", "/api/path/steps/1/2/notes", map[string]any{"text": "hello"}, "invalid_skill_id", 400},
+		{"unknown field", "/api/path/steps/33/notes", map[string]any{"text": "hello", "extra": 1}, "invalid_json", 400},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := exec(mux, "POST", tc.path, tc.body)
+			if w.Code != tc.http || codeOf(t, w) != tc.code {
+				t.Fatalf("expected %d %s, got %d %s (%s)", tc.http, tc.code, w.Code, codeOf(t, w), w.Body.String())
+			}
+		})
+	}
+
+	// Non-object and trailing JSON rejected.
+	r, _ := http.NewRequest("POST", "/api/path/steps/33/notes", strings.NewReader(`{"text":"hi"}]`))
+	r.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	if w.Code != 400 || codeOf(t, w) != "invalid_json" {
+		t.Fatalf("expected 400 invalid_json for trailing, got %d %s", w.Code, w.Body.String())
 	}
 }
 
