@@ -149,7 +149,7 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Choice:** Apply the design-engineering principles from `emilkowalski/skills` (restrained motion, press/hover/focus, reduced motion, layout stability). Load `https://unpkg.com/@jsweb/ui@1.3.4/index.umd.js` with `defer` and use `createScope`/reactive state for the sticky summary header (goal, gap, progress, AI status/mode). The capability panels remain vanilla. No fallback/`?vanilla=1` path is required; if the CDN is unavailable, the summary enhancement is unavailable, which is accepted because the demo already requires network for inference.
 - **Why:** Honors the Product Owner's CDN choice and adds a visible reactive enhancement without a build step or a full UI rewrite. Trade-off: the summary depends on the CDN; offline UI is explicitly out of scope.
 - **Agent's role:** Architect evaluated the references and integration boundary; implementation stays with the Developer.
-- **Commits:** TBD (first UI shell commit carries `Decision: D11`).
+- **Commits:** `2c74890` (first UI shell commit carries `Decision: D11`).
 - **Looking back:** TBD.
 
 ## Anything else
