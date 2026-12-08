@@ -152,6 +152,18 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Commits:** `2c74890` (first UI shell commit carries `Decision: D11`); `fd18dbc` (follow-up that switched the CDN to `async` + `onload`/`__initSummary` so app startup is not blocked by the CDN).
 - **Looking back:** TBD.
 
+### D12. Adopt the Quiet workspace design concept for the demo UI
+
+- **When:** day 2 (B4 design revision)
+- **Area:** UI, design system
+- **Context:** The first B4 pass was functionally correct but visually read as a 2000s admin page: a giant card with a raw bulleted taxonomy list, tiny generic buttons, and unused width. The project author rejected it and asked for a modern concept using the installed design skills.
+- **Options considered:** (1) keep the existing tabs/cards and only restyle colors; (2) Quiet workspace (Linear/Notion-like left step rail, sticky summary, compact rows, two-column canvas); (3) Editorial (large serif hero, floating cards); (4) Canvas (data-dashboard with metric cards and table).
+- **Choice:** Quiet workspace, chosen by the project author from an isolated prototype picker. Left step rail, sticky summary metrics, warm neutral canvas, one indigo accent, compact taxonomy rows, two-column content, clear type hierarchy, restrained motion. `DESIGN.md` records the rules and anti-patterns.
+- **Why:** It reads as a real product rather than a form, uses the screen width, keeps the five capabilities central, and is less risky than the more expressive Editorial direction. Trade-off: less visually dramatic than Editorial.
+- **Agent's role:** Architect used the `prototype`, `emil-design-eng`, `apple-design`, and `learn-taste` references; the project author chose Quiet.
+- **Commits:** `aa9b8e4` (first redesign commit carries `Decision: D12`); `fed1bac` (summary-strip DOM rendering fix); `49e81f8` (progress-bar guard and instrumentation cleanup).
+- **Looking back:** TBD.
+
 ## Anything else
 
 - Starter files (`README.md`, `skills.json`, `STACK_TIERS.md`, `.worklog/README.md`) were imported from the hackathon starter repo alongside `AGENTS.md` and `data/.gitignore` for local-only runtime config.
