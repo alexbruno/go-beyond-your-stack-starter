@@ -182,6 +182,19 @@ goal description (ASCII-safe, fallback `study-plan`). Exports never include an
 API key, base URL, or any other secret — only the safe mode and fallback reason
 already returned by the API.
 
+## Global activity indicator (B6)
+
+A calm, global activity pill appears in the bottom-right corner (`bottom: 20px`, `right: 20px`, `z-index: 90`) whenever any API or AI request is in flight, and hides when the last request settles — success or failure. It is driven by a single pending-request counter incremented at the `fetchJSON` entry point and released in a `finally`, so overlapping requests (for example a profile save that cascades into gap and path refreshes) keep the pill visible until everything settles.
+
+The label follows the active panel and uses one of four exact strings:
+
+- Profile & Goal → `Syncing profile and goal...`
+- Gap Analysis → `Analyzing skill gaps...`
+- Learning Path → `Updating learning path...`
+- AI Coach → `Waiting for AI Coach...`
+
+The pill is non-blocking (`pointer-events: none` at all times, no backdrop, never in the tab order) and never overlaps the toasts, which live in a reserved lane at `bottom: 72px`. It respects `prefers-reduced-motion` (instant show/hide, static icon). It is announced politely (`role="status"`, `aria-live="polite"`) only while active. There is no API change, no new dependency, and no build step.
+
 ## Learning Path & Progress (B2)
 
 Once a goal is set, `GET /api/path` derives an ordered learning path from the

@@ -15,6 +15,36 @@ const expandedProfileSkills = new Set(); // skillIds whose profile editor stays 
 const expandedPathSteps = new Set();     // skillIds whose study notes panel stays open across re-renders
 let feedbackTimer = null;
 
+// Global pending-request counter (B6). fetchJSON is the single network choke
+// point; every client call goes through it so the activity pill stays accurate.
+let pendingRequests = 0;
+const activityCopy = [
+  "Syncing profile and goal...",
+  "Analyzing skill gaps...",
+  "Updating learning path...",
+  "Waiting for AI Coach...",
+];
+
+function beginActivity() {
+  pendingRequests++;
+  renderActivity();
+}
+
+function endActivity() {
+  pendingRequests = Math.max(0, pendingRequests - 1);
+  renderActivity();
+}
+
+function renderActivity() {
+  const pill = els.activityPill;
+  const label = els.activityLabel;
+  if (!pill || !label) return;
+  const active = pendingRequests > 0;
+  pill.classList.toggle("is-active", active);
+  pill.setAttribute("aria-hidden", active ? "false" : "true");
+  label.textContent = activityCopy[activeStepIndex] || activityCopy[0];
+}
+
 // @jsweb/ui reactive sidebar summary (CDN, D11/D13).
 let summaryScope = null;
 const summary = {
@@ -34,6 +64,8 @@ const summary = {
 
 const els = {
   feedback: document.getElementById("feedback"),
+  activityPill: document.getElementById("activity-pill"),
+  activityLabel: document.querySelector("#activity-pill .activity-label"),
   addSkillSearch: document.getElementById("add-skill-search"),
   addSkillBtn: document.getElementById("add-skill-btn"),
   taxSearch: document.getElementById("tax-search"),
@@ -206,12 +238,15 @@ function showFeedback(kind, message) {
   feedbackTimer = setTimeout(clearFeedback, delay);
 }
 
+// All client network calls go through fetchJSON (B6) so the global activity
+// pill stays accurate for every read, mutation, and AI call.
 async function fetchJSON(path, method, body) {
   const opts = { method, headers: {} };
   if (body !== undefined) {
     opts.headers["Content-Type"] = "application/json";
     opts.body = JSON.stringify(body);
   }
+  beginActivity();
   try {
     const res = await fetch(path, opts);
     let data = null;
@@ -225,6 +260,8 @@ async function fetchJSON(path, method, body) {
     return { ok: false, status: res.status, data, code, message: msg };
   } catch (err) {
     return { ok: false, message: err.message || "network error" };
+  } finally {
+    endActivity();
   }
 }
 function renderTaxonomy() {
@@ -2062,6 +2099,7 @@ function switchStep(index) {
   nextEl.focus({ preventScroll: true });
   activeStepIndex = index;
   updateCanvasTitle();
+  renderActivity();
 }
 
 const canvasTitles = [

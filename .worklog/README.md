@@ -11,6 +11,7 @@ Record of the key architectural and engineering decisions that shaped this solut
 | Coding agent(s) and model(s) | Antigravity CLI (Gemini); OpenCode (DeepSeek V4.1 Flash 1017, NVIDIA NemoTron 3.5 Super VL) |
 | LLM used in the agent feature | User-selected (Gemini, Anthropic, OpenAI, or any OpenAI-compatible endpoint) from git-ignored `data/agent.json`; deterministic local fallback when unset or failing |
 | Extensions built, if any | B5: Markdown export of the study plan, promote a completed step to the profile, visual skill dependency tree, Material Symbols sidebar icons |
+| Starter files | Imported from the hackathon starter repo alongside AGENTS.md and data/.gitignore for local-only runtime config |
 
 ## Decisions
 
@@ -178,14 +179,12 @@ Record of the key architectural and engineering decisions that shaped this solut
 
 ### D16. Study-plan Markdown export is built in the browser, not persisted
 - **When:** day 3 (B5) · **Area:** UI, export
-- **Context & choice:** The AI plan is session-only (D10) and the study plan is already fully described by `profile` + `gap` + `path`, so `app.js` builds the Markdown from in-memory state (`lastAIPlan` for the AI section), downloads it via a Blob and copies it via the Clipboard API with a hidden-textarea `execCommand` fallback. No endpoint, no stored copy.
-- **Why:** One source of truth and no second persistence layer; trade-off is that the Markdown layout lives in JS and must be verified in the browser rather than by a Go test.
+- **Context & choice:** The AI plan is session-only (D10) and the study plan is already fully described by `profile` + `gap` + `path`, so `app.js` builds the Markdown from in-memory state (`lastAIPlan` for the AI section), downloads it via a Blob and copies it via the Clipboard API with a hidden-textarea `execCommand` fallback. No endpoint, no stored copy. One source of truth and no second persistence layer; trade-off is that the Markdown layout lives in JS and must be verified in the browser rather than by a Go test.
 - **Commits:** this change (`Decision: D16`).
 
 ### D17. Skill promotion is a service-layer operation, not a client profile rewrite
 - **When:** day 3 (B5) · **Area:** service, HTTP, product behavior
-- **Context & choice:** Promoting a completed step touches profile invariants (only active completed steps, never downgrade or duplicate, an owned skill cannot stay in the gap overrides, persisted atomically). `POST /api/path/steps/{skillId}/promote` in `internal/service` enforces them under one lock and returns a consistent `{profile, gap, path}` snapshot that the UI applies verbatim.
-- **Why:** Keeps the rule testable in Go and race-free instead of rebuilding the profile in the browser; the guards are `goal_required` → `already_promoted` → `step_not_found` → `step_not_completed`, with `already_promoted` first because a covered Intermediate/Advanced skill is never an effective-gap step.
+- **Context & choice:** Promoting a completed step touches profile invariants (only active completed steps, never downgrade or duplicate, an owned skill cannot stay in the gap overrides, persisted atomically). `POST /api/path/steps/{skillId}/promote` in `internal/service` enforces them under one lock and returns a consistent `{profile, gap, path}` snapshot that the UI applies verbatim. Keeps the rule testable in Go and race-free instead of rebuilding the profile in the browser; the guards are `goal_required` → `already_promoted` → `step_not_found` → `step_not_completed`, with `already_promoted` first because a covered Intermediate/Advanced skill is never an effective-gap step.
 - **Commits:** this change (`Decision: D17`).
 
 ### D18. Dependency tree is a client-derived view with a fixed status precedence
@@ -194,6 +193,7 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Why:** Ships the prerequisite hierarchy without duplicating gap rules server-side; the status function mirrors the matrix heuristics and is display-only.
 - **Commits:** this change (`Decision: D18`).
 
-## Anything else
-
-- Starter files (`README.md`, `skills.json`, `STACK_TIERS.md`, `.worklog/README.md`) were imported from the hackathon starter repo alongside `AGENTS.md` and `data/.gitignore` for local-only runtime config.
+### D19. Global activity indicator (B6)
+- **When:** day 3 (B6) · **Area:** UI, client-side
+- **Choice & why:** One pending-request counter, one DOM pill, one CSS block, and two hooks (`fetchJSON` entry + `finally`, `switchStep` end). The toast lane moves to `bottom: 72px` so the pill and toasts never overlap without JS layout coordination; `prefers-reduced-motion` disables the fade and spinner. No API, `go.mod`, or dependency change.
+- **Commits:** this change (`Decision: D19`).

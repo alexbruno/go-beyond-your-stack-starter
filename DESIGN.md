@@ -39,7 +39,7 @@ A calm, high-clarity workspace: a warm-stone sidebar with the four numbered step
 
 - **Display:** `"Wix Madefor Display"` for the page title and section headings.
 - **Body:** `"Instrument Sans"` for labels, rows, and copy.
-- **Mono:** `"Red Hat Mono"` for step indices (`01`–`04`), counts, metrics, and API/model identifiers.
+- **Mono:** `"Red Hat Mono"` for counts, metrics, and API/model identifiers. Step buttons now use Material Symbols icons (`person`, `troubleshoot`, `route`, `auto_awesome`) instead of the former numeric `01`–`04` prefixes (B5).
 - Load from Google Fonts CDN (`preconnect`, `display=swap`); icons from Material Symbols Outlined. System fallbacks: `ui-sans-serif, system-ui, sans-serif` and `ui-monospace, monospace`.
 - Scale: display 28–36px/700, headline 20px/600, title 14–16px/600, body 13–15px/400, label 11–14px/500–600, mono 12px/500.
 - No tiny uppercase on every label; use it only for the `CURRENT SKILLS`/metric labels.
@@ -49,7 +49,7 @@ A calm, high-clarity workspace: a warm-stone sidebar with the four numbered step
 - 4px/8px rhythm; card padding 20–24px; row padding 12–16px.
 - Sidebar 288px; main max-width ~768px; page margin 32–48px.
 - Desktop: sidebar + main. <=980px: sidebar becomes a top block with a horizontal step row; content stacks. <=640px: 16–24px padding.
-- Step indices are mono and tabular; active step is a white card with a hairline border, subtle shadow, and accent index.
+- Step buttons carry a Material Symbols icon, neutral when inactive and indigo when active; the active step is a white card with a hairline border and subtle shadow.
 
 ## Components
 
@@ -62,12 +62,14 @@ A calm, high-clarity workspace: a warm-stone sidebar with the four numbered step
 - **Buttons:** primary indigo, secondary white/bordered, destructive coral outline, ghost; 8px radius; 32–36px height; press scale 0.98.
 - **Inputs:** 8px radius, hairline border, clear focus ring (`--accent` + soft halo).
 - **Empty states:** a short sentence and a next action; never a blank card.
+- **Activity pill:** fixed bottom-right (`bottom: 20px`, `right: 20px`, `z-index: 90`), white surface with a `1px solid var(--line)` hairline border, `--radius-full`, soft shadow `0 4px 16px rgba(29, 28, 22, 0.08)`, `8px 14px` padding, `8px` gap, `13px/18px var(--font-body)` in `var(--muted)`, and a `14px` `var(--accent)` Material Symbols `progress_activity` spinner. `pointer-events: none` at all times, no backdrop, never in the tab order. Shown iff a request is pending; toggles `.is-active` with `opacity` and `visibility`, announced via `role="status"` / `aria-live="polite"`.
 
 ## Motion
 
 - 120ms ease-out for background/border/transform; 200ms `cubic-bezier(.2,0,0,1)` for surfaces.
 - No animation on step switching, typing, or keyboard navigation.
 - Respect `prefers-reduced-motion`; disable transitions/smooth scrolling.
+- Activity pill: fades via `opacity` (`--transition-surface`, 200ms) with a delayed `visibility` so fade-out completes before leaving the paint tree; the spinner rotates continuously (`activity-spin`, 900ms linear infinite). Under `prefers-reduced-motion: reduce`, both the fade and the spin are disabled — the pill appears/disappears instantly with a static icon.
 
 ## Interaction
 

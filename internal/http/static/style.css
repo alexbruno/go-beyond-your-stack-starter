@@ -2322,9 +2322,13 @@ button.btn-compact,
 }
 
 /* ---------- Feedback / toast ---------- */
+/* The activity pill (B6) occupies the bottom-right lane at bottom:20px right:20px
+   and is 36px tall (top edge = 56px). Toasts move down to bottom:72px permanently
+   so the two boxes can never intersect during the pill's 200ms fade-out,
+   without JS layout coordination. */
 #feedback {
   position: fixed;
-  bottom: 24px;
+  bottom: 72px;
   right: 24px;
   left: auto;
   top: auto;
@@ -2361,6 +2365,60 @@ button.btn-compact,
   white-space: pre-wrap;
   text-align: left;
 }
+
+/* ---------- Global activity pill (B6) ---------- */
+.activity-pill {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 90;
+  max-width: calc(100vw - 40px);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-full);
+  box-shadow: 0 4px 16px rgba(29, 28, 22, 0.08);
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--transition-surface), visibility 0s linear 200ms;
+  min-width: 0;
+}
+.activity-pill.is-active {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--transition-surface);
+}
+.activity-spinner {
+  font-size: 14px;
+  color: var(--accent);
+  flex-shrink: 0;
+  animation: activity-spin 900ms linear infinite;
+}
+.activity-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@keyframes activity-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .activity-pill,
+  .activity-pill.is-active {
+    transition: none !important;
+  }
+  .activity-spinner {
+    animation: none !important;
+  }
+}
+
 .toast-message {
   min-width: 0;
   flex: 1;
