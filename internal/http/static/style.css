@@ -218,9 +218,6 @@ body {
 
 /* Tabs */
 .tabs-wrap {
-  position: sticky;
-  top: var(--header-height);
-  z-index: 45;
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
 }
@@ -284,6 +281,9 @@ main.panels section[role="tabpanel"] {
   flex-direction: column;
   gap: var(--space-lg);
   outline: none;
+}
+main.panels section[role="tabpanel"][hidden] {
+  display: none !important;
 }
 
 /* Cards */
@@ -393,7 +393,8 @@ select:focus-visible {
 input::placeholder {
   color: var(--color-text-dim);
 }
-.hidden {
+.hidden,
+[hidden] {
   display: none !important;
 }
 
@@ -842,10 +843,4 @@ summary:focus-visible {
   }
 }
 
-/* No horizontal overflow guard */
-body {
-  overflow-x: hidden;
-}
-main.panels {
-  overflow-x: hidden;
-}
+/* Layout genuinely fits at all target viewports; no overflow-x masking needed. */
