@@ -1,6 +1,6 @@
 # Design
 
-Approved direction: **Pathflow** (B4, 2026-12-08), refining the earlier Quiet workspace into a warmer, more modern productivity tool inspired by Todoist. The previous utilitarian page and the first Quiet pass are superseded; do not reintroduce raw bulleted skill lists, giant empty cards, or generic admin-page patterns.
+Approved direction: **Pathflow** (2026-12-08), refining the earlier Quiet workspace into a warmer, more modern productivity tool inspired by Todoist. The previous utilitarian page and the first Quiet pass are superseded; do not reintroduce raw bulleted skill lists, giant empty cards, or generic admin-page patterns.
 
 ## Concept
 
@@ -39,7 +39,7 @@ A calm, high-clarity workspace: a warm-stone sidebar with the four numbered step
 
 - **Display:** `"Wix Madefor Display"` for the page title and section headings.
 - **Body:** `"Instrument Sans"` for labels, rows, and copy.
-- **Mono:** `"Red Hat Mono"` for counts, metrics, and API/model identifiers. Step buttons now use Material Symbols icons (`person`, `troubleshoot`, `route`, `auto_awesome`) instead of the former numeric `01`–`04` prefixes (B5).
+- **Mono:** `"Red Hat Mono"` for counts, metrics, and API/model identifiers. Step buttons now use Material Symbols icons (`person`, `troubleshoot`, `route`, `auto_awesome`) instead of the former numeric `01`–`04` prefixes.
 - Load from Google Fonts CDN (`preconnect`, `display=swap`); icons from Material Symbols Outlined. System fallbacks: `ui-sans-serif, system-ui, sans-serif` and `ui-monospace, monospace`.
 - Scale: display 28–36px/700, headline 20px/600, title 14–16px/600, body 13–15px/400, label 11–14px/500–600, mono 12px/500.
 - No tiny uppercase on every label; use it only for the `CURRENT SKILLS`/metric labels.

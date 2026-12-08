@@ -1,6 +1,6 @@
-# Go beyond your stack — B1: Skill Profile & Gap Analysis
+# Go beyond your stack — Pathflow (Learning Path Service)
 
-Local learning-path service in **Go** (standard library only). It lets a user record a skill profile, set a goal with explicit target skills, see the deterministic gap, and manually refine it with persistent add/remove overrides, all through a minimal embedded web UI plus a JSON API.
+Local learning-path service in **Go** (standard library only). It lets a user record a skill profile, set a goal with explicit target skills, analyze deterministic skill gaps with persistent manual overrides, follow an adaptive learning path with study-note history, and use an on-demand AI Coach with transparent deterministic fallback — all through an embedded web UI plus a JSON API.
 
 ## Prerequisites
 
@@ -27,7 +27,7 @@ Flags:
 
 Open `http://127.0.0.1:8080/` for the web UI, or call the JSON API directly (e.g. `GET /api/taxonomy`, `GET /api/profile`, `PUT /api/profile`, `GET /api/gap`, `PUT /api/gap/overrides`, `GET /api/path`, `PUT /api/path/steps/{skillId}`, `POST /api/path/steps/{skillId}/promote`).
 
-## AI Agent Personalization (B3)
+## AI Agent Personalization
 
 The agent capability adds on-demand AI guidance with four local provider options (Gemini, Anthropic, OpenAI, Custom OpenAI-compatible) and a deterministic fallback so every flow stays useful without credentials.
 
@@ -73,7 +73,7 @@ Agent config lives outside the codebase in the git-ignored `data/` directory (de
 
 Stop the service and delete `data/agent.json` to clear the AI configuration.
 
-## Demo UI (B4)
+## Demo UI
 
 The embedded web UI is a single-command, zero-build demo that surfaces all five core capabilities through four guided steps in the **Quiet workspace**:
 
@@ -88,7 +88,7 @@ At `>=1100px` the canvas is two-column (taxonomy `1.35fr`, profile/goal `0.85fr`
 
 No API key is stored in HTML/JS, echoed in responses, or written to logs; agent config lives only in the git-ignored `data/` directory.
 
-## Tie-Breaker Extensions (B5)
+## Tie-Breaker Extensions
 
 Four surfaces that close the learner loop; all are client-side except the promotion rule, which is enforced and tested in Go.
 
@@ -99,7 +99,7 @@ Four surfaces that close the learner loop; all are client-side except the promot
 
 Export filename: `pathflow-study-plan-<slug>.md`, where the slug comes from the goal description (ASCII-safe, fallback `study-plan`). Exports never include an API key, base URL, or any other secret — only the safe mode and fallback reason already returned by the API.
 
-## Global activity indicator (B6)
+## Global activity indicator
 
 A calm, global activity pill appears in the bottom-right corner (`bottom: 20px`, `right: 20px`, `z-index: 90`) whenever any API or AI request is in flight, and hides when the last request settles — success or failure. It is driven by a single pending-request counter incremented at the `fetchJSON` entry point and released in a `finally`, so overlapping requests (for example a profile save that cascades into gap and path refreshes) keep the pill visible until everything settles.
 
@@ -112,7 +112,7 @@ The label follows the active panel and uses one of four exact strings:
 
 The pill is non-blocking (`pointer-events: none` at all times, no backdrop, never in the tab order) and never overlaps the toasts, which live in a reserved lane at `bottom: 72px`. It respects `prefers-reduced-motion` (instant show/hide, static icon). It is announced politely (`role="status"`, `aria-live="polite"`) only while active. There is no API change, no new dependency, and no build step.
 
-## Learning Path & Progress (B2)
+## Learning Path & Progress
 
 Once a goal is set, `GET /api/path` derives an ordered learning path from the effective gap: one step per missing skill, ordered by depth ascending (ancestors before descendants, then name, then ID) with each step's taxonomy path, role (`target`, `prerequisite`, `manual`), study focus (`foundation`/`build`), pending, context, and owned prerequisites, and the next step to work on.
 
@@ -135,7 +135,7 @@ State lives outside the codebase in the git-ignored `data/` directory (default `
 
 - It is **never committed, embedded in the binary, or migrated with the repository**. A fresh clone starts with an empty store.
 - `data/` is git-ignored (`git check-ignore data/state.json` succeeds); only `data/.gitignore` is tracked.
-- The file is schema-versioned (`{"version":2,"profile":{...}}`, an internal migration marker; `data/` itself is not Git-versioned). A B1 `version:1` state file loads with empty progress and is migrated on the next save. Written atomically (temp file + `fsync` + `os.Rename`, directory `0700`, file `0600`).
+- The file is schema-versioned (`{"version":2,"profile":{...}}`, an internal migration marker; `data/` itself is not Git-versioned). A legacy `version:1` state file loads with empty progress and is migrated on the next save. Written atomically (temp file + `fsync` + `os.Rename`, directory `0700`, file `0600`).
 - `profile.progress` maps skill id to `{completed, note}` and is always present (never null). Entries survive path recalculations and restarts.
 - Missing file ⇒ empty profile. Corrupt or unknown-schema state ⇒ startup fails with an actionable message instead of silently wiping data.
 
@@ -145,4 +145,4 @@ Stop the service and delete `data/state.json` (or the whole `data/` directory). 
 
 ## Decisions
 
-Architectural decisions are logged in `.worklog/README.md` and linked to git history via `Decision: D<N>` commit trailers. D4 (unversioned runtime data under `data/`, with an internal schema marker) and D5 (pure gap function with persistent overrides) are implemented in B1; D6 (state schema v2 with skill-keyed progress history) and D7 (learning path as a pure function of gap + taxonomy + progress) are implemented in B2. D9 (local multi-provider agent configuration behind a provider interface) and D10 (on-demand AI with deterministic fallback, mode/reason/retry, failure simulation, fingerprint) are implemented in B3.
+Architectural and engineering decisions (`D1`–`D19`) are logged in `.worklog/README.md` and linked to git history via `Decision: D<N>` commit trailers.

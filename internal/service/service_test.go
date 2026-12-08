@@ -467,7 +467,7 @@ func TestServiceProfileDeepCopiesProgress(t *testing.T) {
 
 // TestServiceConcurrentSaveProfileAndUpdateStep ensures a concurrent
 // SaveProfile cannot clobber a step completion persisted by UpdateStep
-// (regression for B1: progress read inside the lock).
+// (regression guard: progress must be read inside the lock).
 func TestServiceConcurrentSaveProfileAndUpdateStep(t *testing.T) {
 	store := &FakeStore{}
 	tax := mustTax(t)

@@ -60,7 +60,7 @@ func (fs *FileStore) Load() (domain.Profile, error) {
 
 	switch env.Version {
 	case 1:
-		// B1 compatibility: migrate v1 (no progress) with empty progress.
+		// Legacy v1 compatibility: migrate v1 (no progress) with empty progress.
 		env.Profile.Progress = map[int]domain.StepProgress{}
 	case 2:
 		// Normalize progress to {} when null.

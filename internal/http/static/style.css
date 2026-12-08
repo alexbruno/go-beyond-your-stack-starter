@@ -2322,7 +2322,7 @@ button.btn-compact,
 }
 
 /* ---------- Feedback / toast ---------- */
-/* The activity pill (B6) occupies the bottom-right lane at bottom:20px right:20px
+/* The activity pill occupies the bottom-right lane at bottom:20px right:20px
    and is 36px tall (top edge = 56px). Toasts move down to bottom:72px permanently
    so the two boxes can never intersect during the pill's 200ms fade-out,
    without JS layout coordination. */
@@ -2366,7 +2366,7 @@ button.btn-compact,
   text-align: left;
 }
 
-/* ---------- Global activity pill (B6) ---------- */
+/* ---------- Global activity pill ---------- */
 .activity-pill {
   position: fixed;
   right: 20px;

@@ -15,7 +15,7 @@ const expandedProfileSkills = new Set(); // skillIds whose profile editor stays 
 const expandedPathSteps = new Set();     // skillIds whose study notes panel stays open across re-renders
 let feedbackTimer = null;
 
-// Global pending-request counter (B6). fetchJSON is the single network choke
+// Global pending-request counter. fetchJSON is the single network choke
 // point; every client call goes through it so the activity pill stays accurate.
 let pendingRequests = 0;
 const activityCopy = [
@@ -238,7 +238,7 @@ function showFeedback(kind, message) {
   feedbackTimer = setTimeout(clearFeedback, delay);
 }
 
-// All client network calls go through fetchJSON (B6) so the global activity
+// All client network calls go through fetchJSON so the global activity
 // pill stays accurate for every read, mutation, and AI call.
 async function fetchJSON(path, method, body) {
   const opts = { method, headers: {} };

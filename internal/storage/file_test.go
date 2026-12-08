@@ -79,7 +79,7 @@ func TestFileStoreCorruptFileErrors(t *testing.T) {
 func TestFileStoreV1MigrationLoadsEmptyProgress(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "state.json")
-	// B1-shaped state: version 1, no progress field.
+	// Legacy v1 state: version 1, no progress field.
 	if err := os.WriteFile(path, []byte(`{"version":1,"profile":{"skills":[],"goal":null,"gapOverrides":{"added":[],"removed":[]}}}`), 0600); err != nil {
 		t.Fatal(err)
 	}

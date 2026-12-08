@@ -33,7 +33,7 @@ func New(svc *service.Service, tax *domain.Taxonomy, agentSvc *agent.Service) *h
 	mux.HandleFunc("/api/path", withMiddleware(h.handlePath))
 	mux.HandleFunc("/api/path/steps/", withMiddleware(h.handleStep))
 
-	// Agent (B3) routes.
+	// AI agent routes.
 	mux.HandleFunc("/api/agent/status", withMiddleware(h.handleAgentStatus))
 	mux.HandleFunc("/api/agent/config", withMiddleware(h.handleAgentConfig))
 	mux.HandleFunc("/api/agent/plan", withMiddleware(h.handleAgentPlan))

@@ -18,7 +18,7 @@
 ---
 
 ## UI Design
-- **Before building or changing UI, read `DESIGN.md`.** The approved B4 direction is **Pathflow**: warm-stone sidebar, centered white canvas, hairline cards, one indigo accent, a sidebar summary, and no raw bulleted skill lists or generic admin-page patterns.
+- **Before building or changing UI, read `DESIGN.md`.** The approved UI direction is **Pathflow**: warm-stone sidebar, centered white canvas, hairline cards, one indigo accent, a sidebar summary, and no raw bulleted skill lists or generic admin-page patterns.
 
 ## Core Engineering Rules (Go Idioms & Quality)
 1. **Write idiomatic Go:**
