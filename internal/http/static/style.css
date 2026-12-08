@@ -1085,7 +1085,8 @@ input::placeholder {
 
 /* ---------- AI section ---------- */
 .ai-section {
-  margin-top: 24px;
+  margin-top: 14px;
+  margin-bottom: 4px;
   padding: 20px 24px;
 }
 .ai-section .card-head {
