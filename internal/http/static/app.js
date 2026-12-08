@@ -9,6 +9,7 @@ let previousPath = null;// snapshot before a profile/gap mutation (adaptation ba
 let agentConfig = { configured: false, provider: "", model: "", baseUrl: "" };
 let planFingerprint = null;      // fingerprint of the last generated AI plan
 let simulateFailure = false;     // failure toggle (not persisted)
+let lastAIMode = null;           // last AI result mode: "ai" | "fallback" | null
 
 // @jsweb/ui reactive summary header (CDN, D11). Set to the scope instance once
 // the script loads; capability panels stay vanilla.
@@ -120,6 +121,13 @@ function showFeedback(kind, message) {
   const fb = els.feedback;
   fb.textContent = message;
   fb.className = "toast " + kind;
+  if (kind === "error") {
+    fb.setAttribute("role", "alert");
+    fb.setAttribute("aria-live", "assertive");
+  } else if (kind === "success") {
+    fb.setAttribute("role", "status");
+    fb.setAttribute("aria-live", "polite");
+  }
   fb.setAttribute("aria-hidden", message ? "false" : "true");
   if (message && kind === "success") {
     setTimeout(() => { showFeedback("", ""); }, 4000);
@@ -160,8 +168,9 @@ function renderTaxonomy() {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.textContent = "Add";
+    btn.className = "secondary";
     btn.setAttribute("aria-label", "Add " + s.name + " to profile");
-    btn.onclick = () => addProfileSkill(s.id);
+    btn.onclick = () => withBusy(btn, "Adding…", () => addProfileSkill(s.id))();
     li.appendChild(btn);
     list.appendChild(li);
     shown++;
@@ -258,6 +267,7 @@ function renderGoalTargets() {
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = "×";
+    b.className = "ghost";
     b.onclick = (ev) => { ev.stopPropagation(); goalTargets = goalTargets.filter((x) => x !== id); renderGoalTargets(); };
     tag.appendChild(b);
     els.goalTargets.appendChild(tag);
@@ -434,8 +444,9 @@ function renderGap() {
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = "Remove from gap";
+    b.className = "destructive";
     b.setAttribute("aria-label", "Remove " + s.name + " from gap");
-    b.onclick = () => removeFromGap(s.id);
+    b.onclick = () => withBusy(b, "Removing…", () => removeFromGap(s.id))();
     li.appendChild(b);
     els.gapList.appendChild(li);
   }
@@ -447,8 +458,9 @@ function renderGap() {
     const restore = document.createElement("button");
     restore.type = "button";
     restore.textContent = "Restore";
+    restore.className = "secondary";
     restore.setAttribute("aria-label", "Restore " + pathLabel(s.id) + " to the gap");
-    restore.onclick = () => restoreRemoved(s.id);
+    restore.onclick = () => withBusy(restore, "Restoring…", () => restoreRemoved(s.id))();
     li.appendChild(restore);
     els.removedList.appendChild(li);
   }
@@ -563,7 +575,9 @@ function renderPathSteps() {
     cb.type = "checkbox";
     cb.checked = s.completed;
     cb.setAttribute("aria-label", "Mark " + s.skill.name + " complete");
-    cb.onchange = (function (id, completed, note) { return () => updateStep(id, !completed, note); })(s.skill.id, s.completed, s.note || "");
+    cb.onchange = (function (id, completed, note) {
+      return () => withBusy(cb, "Updating…", () => updateStep(id, !completed, note))();
+    })(s.skill.id, s.completed, s.note || "");
     li.appendChild(cb);
 
     const inp = document.createElement("input");
@@ -571,7 +585,9 @@ function renderPathSteps() {
     inp.className = "path-note-input";
     inp.value = s.note || "";
     inp.placeholder = "Note\u2026";
-    inp.onchange = (function (id, completed) { return () => updateStep(id, completed, inp.value); })(s.skill.id, s.completed);
+    inp.onchange = (function (id, completed) {
+      return () => withBusy(inp, "Saving…", () => updateStep(id, completed, inp.value))();
+    })(s.skill.id, s.completed);
     li.appendChild(inp);
 
     els.pathList.appendChild(li);
@@ -718,6 +734,8 @@ async function generatePlan() {
   els.planFallbackReason.textContent = r.fallbackReason || "";
   els.planFallbackReason.style.display = r.fallbackReason ? "inline" : "none";
   planFingerprint = r.fingerprint || null;
+  lastAIMode = r.mode;
+  renderSummary();
   els.planSummary.textContent = r.summary || "";
   renderPlanSteps(r.steps || []);
   els.planMiniProject.textContent = r.miniProject || "";
@@ -738,6 +756,8 @@ async function suggestSkills() {
   modeBadge(els.suggestModeBadge, r.mode);
   els.suggestFallbackReason.textContent = r.fallbackReason || "";
   els.suggestFallbackReason.style.display = r.fallbackReason ? "inline" : "none";
+  lastAIMode = r.mode;
+  renderSummary();
   els.suggestList.innerHTML = "";
   for (const s of (r.suggestions || [])) {
     const li = document.createElement("li");
@@ -824,12 +844,18 @@ function renderSummary() {
   summary.aiText = agentConfig.configured
     ? "Configured: " + (agentConfig.provider || "") + " (" + (agentConfig.model || "") + ")"
     : "Not configured";
+  if (lastAIMode) {
+    summary.aiText += " · " + (lastAIMode === "ai" ? "AI-Enhanced" : "Deterministic Fallback");
+  }
 
   // Mutating the reactive summary triggers @jsweb/ui DOM updates when the CDN
   // scope is active. Otherwise the values are read directly by the scope.
 }
 
 function initSummaryScope() {
+  // Double-init guard: the async CDN onload hook may call this after app.js
+  // already initialized the scope.
+  if (summaryScope) return;
   if (!(window.jsweb && window.jsweb.ui)) return;
   const { reactive, createScope } = window.jsweb.ui;
   // Wrap the plain summary object so property mutations are reflected in the
@@ -854,6 +880,13 @@ function initSummaryScope() {
     reactiveSummary.aiText = summary.aiText;
   };
 }
+
+// Exposed for the async CDN <script onload> hook so the summary initializes
+// once the CDN is ready, without blocking app.js or the capability panels.
+window.__initSummary = function () {
+  initSummaryScope();
+  renderSummary();
+};
 
 // ===== withBusy helper =====
 
@@ -972,7 +1005,8 @@ function wireEvents() {
     const description = els.goalDescription.value.trim();
     if (!description) { showFeedback("error", "Goal description is required"); return; }
     profile.goal = { type, description, targetSkills: goalTargets.slice() };
-    saveProfile();
+    const submitBtn = els.goalForm.querySelector('button[type="submit"]');
+    return withBusy(submitBtn, "Saving…", saveProfile)();
   });
 
   els.gapAddBtn.addEventListener("click", () => {
@@ -982,7 +1016,7 @@ function wireEvents() {
         if (profile.skills.some((sk) => sk.skillId === s.id)) {
           showFeedback("error", s.name + " is already in your profile");
         } else {
-          addToGap(s.id);
+          return withBusy(els.gapAddBtn, "Adding…", () => addToGap(s.id))();
         }
         els.gapAddSearch.value = "";
         return;
@@ -1006,7 +1040,10 @@ function wireEvents() {
   els.planRetry.addEventListener("click", withBusy(els.planRetry, "Retrying…", generatePlan));
   els.goalTargetAddSuggest.addEventListener("click", withBusy(els.goalTargetAddSuggest, "Suggesting…", suggestSkills));
   els.suggestRetry.addEventListener("click", withBusy(els.suggestRetry, "Retrying…", suggestSkills));
-  els.suggestDismissAll.addEventListener("click", () => { els.suggestList.innerHTML = ""; });
+  els.suggestDismissAll.addEventListener("click", () => {
+    els.suggestList.innerHTML = "";
+    els.agentSuggestions.classList.add("hidden");
+  });
   els.agentExplainAdaptation.addEventListener("click", withBusy(els.agentExplainAdaptation, "Explaining…", explainAdaptation));
   els.replanRetry.addEventListener("click", withBusy(els.replanRetry, "Retrying…", explainAdaptation));
 
