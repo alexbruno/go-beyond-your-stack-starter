@@ -52,6 +52,8 @@ const els = {
   gapReadiness: document.getElementById("gap-readiness"),
   gapReadinessSub: document.getElementById("gap-readiness-sub"),
   gapMetricCard: document.getElementById("gap-metric-card"),
+  gapFilters: document.getElementById("gap-filters"),
+  gapMatrixDesc: document.getElementById("gap-matrix-desc"),
   gapMissing: document.getElementById("gap-missing"),
   gapMissingDetail: document.getElementById("gap-missing-detail"),
   gapEffort: document.getElementById("gap-effort"),
@@ -496,13 +498,18 @@ function renderGap() {
   if (!hasGoal) {
     els.gapPanel.classList.add("hidden");
     els.gapMetricCard.classList.add("hidden");
+    if (els.gapFilters) els.gapFilters.classList.add("hidden");
     els.gapEmpty.style.display = "block";
     renderSummary();
     return;
   }
   els.gapEmpty.style.display = "none";
   els.gapMetricCard.classList.remove("hidden");
+  if (els.gapFilters) els.gapFilters.classList.remove("hidden");
   els.gapPanel.classList.remove("hidden");
+  if (els.gapMatrixDesc) {
+    els.gapMatrixDesc.textContent = "Compared against " + (profile.goal.description || "your goal") + " target.";
+  }
   renderGapMatrix();
   renderGapControls();
   renderSummary();
@@ -536,7 +543,7 @@ function renderGapMatrix() {
   const weeks = Math.ceil(hours / 4);
   const missingTotal = missing + partial;
 
-  els.gapReadiness.textContent = readiness + "% ready";
+  els.gapReadiness.textContent = readiness + "%";
   els.gapReadinessSub.textContent = matchedTargets + " of " + targets.length + " matched";
   els.gapMissing.textContent = missingTotal;
   els.gapMissingDetail.textContent = missing + " core · " + partial + " partial";
@@ -559,10 +566,10 @@ function renderGapMatrix() {
     const icon = status === "missing" ? "error" : status === "partial" ? "radio_button_checked" : "check_circle";
     const row = document.createElement("tr");
     row.innerHTML =
-      '<td><span class="matrix-icon material-symbols-outlined ' + status + '" aria-hidden="true">' + icon + '</span><span class="matrix-name">' + s.name + '</span></td>' +
-      '<td><span class="matrix-current">' + (sk ? sk.level : "—") + ' &rarr; <span class="matrix-target">Intermediate</span></span></td>' +
+      '<td><div class="matrix-skill-cell"><span class="matrix-icon material-symbols-outlined ' + status + '" aria-hidden="true">' + icon + '</span><span class="matrix-name">' + s.name + '</span></div></td>' +
+      '<td><span class="matrix-current">' + (sk ? sk.level : "None") + ' &rarr; <span class="matrix-target">Intermediate</span></span></td>' +
       '<td><span class="status-pill ' + status + '">' + (status.charAt(0).toUpperCase() + status.slice(1)) + '</span></td>' +
-      '<td>' + (inGap ? '<button class="btn ghost row-remove" aria-label="Remove ' + s.name + ' from gap">Remove</button>' : '') + '</td>';
+      '<td>' + (inGap ? '<button type="button" class="btn ghost row-remove" aria-label="Remove ' + s.name + ' from gap">Remove</button>' : '') + '</td>';
     if (inGap) {
       const btn = row.querySelector('.row-remove');
       btn.onclick = () => withBusy(btn, "Removing…", () => removeFromGap(id))();
@@ -666,19 +673,20 @@ function renderPathPhases() {
     const root = phaseSteps[0].path && phaseSteps[0].path.length ? phaseSteps[0].path[0] : "Skills";
     const hours = estimateHours(phaseSteps);
     cumHours += hours;
-    const weeksStart = Math.ceil((cumHours - hours) / 4);
-    const weeksEnd = Math.ceil(cumHours / 4);
+    const weeksStart = Math.ceil((cumHours - hours) / 4) + 1;
+    const weeksEnd = Math.max(weeksStart, Math.ceil(cumHours / 4));
+    const weekLabel = weeksStart === weeksEnd ? "Week " + weeksEnd : "Weeks " + weeksStart + "–" + weeksEnd;
     const phaseEl = document.createElement("div");
     phaseEl.className = "phase";
     phaseEl.innerHTML =
-      '<div class="phase-head"><span class="phase-title">Phase ' + phaseNum + ' · ' + root + '</span><span class="phase-weeks">Weeks ' + (weeksStart + 1) + '–' + weeksEnd + '</span></div>' +
+      '<div class="phase-head"><span class="phase-title">Phase ' + phaseNum + ' · ' + root + '</span><span class="phase-weeks">' + weekLabel + '</span></div>' +
       '<ul class="phase-steps"></ul>';
     const listEl = phaseEl.querySelector(".phase-steps");
     for (const s of phaseSteps) {
-      const sk = profile.skills.find((p) => p.skillId === s.id);
       const completed = s.completed || false;
+      const isNext = path.nextStepId == s.skill.id;
       const li = document.createElement("li");
-      li.className = "path-step" + (completed ? " completed" : "") + (path.nextStepId == s.skill.id ? " next" : "");
+      li.className = "path-step" + (completed ? " completed" : "") + (isNext ? " next" : "");
       const main = document.createElement("div");
       main.className = "path-main";
       const circle = document.createElement("span");
@@ -689,14 +697,23 @@ function renderPathPhases() {
 
       const text = document.createElement("div");
       text.className = "path-text";
+      const titleRow = document.createElement("div");
+      titleRow.className = "path-title-row";
       const label = document.createElement("span");
       label.className = "path-label";
       label.textContent = (s.path && s.path.length) ? s.path.join(" › ") : s.skill.name;
-      text.appendChild(label);
-      const hours = s.role === "target" ? 5 : (s.role === "prerequisite" || s.role === "manual" ? 4 : 3);
+      titleRow.appendChild(label);
+      if (isNext) {
+        const nb = document.createElement("span");
+        nb.className = "next-badge";
+        nb.textContent = "Up next";
+        titleRow.appendChild(nb);
+      }
+      text.appendChild(titleRow);
+      const stepHours = s.role === "target" ? 5 : (s.role === "prerequisite" || s.role === "manual" ? 4 : 3);
       const meta = document.createElement("span");
       meta.className = "path-meta";
-      meta.textContent = hours + "h · " + s.studyFocus;
+      meta.textContent = stepHours + "h · " + s.studyFocus;
       if (s.pendingPrerequisites && s.pendingPrerequisites.length > 0) {
         meta.textContent += " · pending: " + s.pendingPrerequisites.map((p) => p.name).join(", ");
       }
@@ -709,15 +726,12 @@ function renderPathPhases() {
 
       const actions = document.createElement("div");
       actions.className = "path-actions";
-      const tag = document.createElement("span");
-      tag.className = "path-tag";
-      tag.textContent = "#" + pathRoot(s.skill.id);
-      actions.appendChild(tag);
-      if (path.nextStepId == s.skill.id) {
-        const nb = document.createElement("span");
-        nb.className = "next-badge";
-        nb.textContent = "NEXT";
-        actions.appendChild(nb);
+      if (!isNext) {
+        const tag = document.createElement("span");
+        tag.className = "path-tag";
+        tag.textContent = "#" + pathRoot(s.skill.id);
+        actions.appendChild(tag);
+      } else {
         const startBtn = document.createElement("button");
         startBtn.type = "button";
         startBtn.textContent = "Start module";
@@ -1135,6 +1149,10 @@ function updateCanvasTitle() {
   if (!c) return;
   if (els.canvasTitle) els.canvasTitle.textContent = c.title;
   if (els.canvasSub) els.canvasSub.textContent = c.sub;
+  if (els.pathChip) {
+    const show = activeStepIndex === 2 && els.pathChip.textContent.trim() !== "";
+    els.pathChip.classList.toggle("hidden", !show);
+  }
 }
 
 function initSteps() {

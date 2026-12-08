@@ -82,6 +82,7 @@
             <p id="canvas-sub" class="canvas-sub">Shape the starting point for your learning path.</p>
           </div>
           <div class="canvas-actions">
+            <div class="path-chip mono hidden" id="path-chip">0 of 0 steps · 0%</div>
           </div>
         </header>
 
@@ -90,9 +91,11 @@
           <section class="card">
             <div class="card-head">
               <div><h2 class="card-title">Your profile</h2><p class="card-desc">Current skills and the goal you are aiming for.</p></div>
-              <span class="pill mono" id="tax-pill">0 skills</span>
             </div>
-            <p class="section-label">Current skills</p>
+            <div class="section-head">
+              <p class="section-label">Current skills</p>
+              <span class="mono muted-count" id="tax-pill">0 skills</span>
+            </div>
             <div id="profile-list"></div>
             <p id="empty-profile" class="empty">No profile skills yet.</p>
 
@@ -155,37 +158,50 @@
           <section class="card metric-card" id="gap-metric-card">
             <div class="metric-strip">
               <div class="metric-cell">
-                <span class="metric-label">Goal readiness</span>
-                <span class="metric-value mono" id="gap-readiness">0%</span>
-                <span class="metric-sub" id="gap-readiness-sub">0 of 0 matched</span>
+                <span class="metric-label">Goal Readiness</span>
+                <div class="metric-main">
+                  <span class="metric-value mono accent" id="gap-readiness">0%</span>
+                  <span class="metric-sub" id="gap-readiness-sub">0 of 0 matched</span>
+                </div>
               </div>
               <div class="metric-cell">
-                <span class="metric-label">Missing skills</span>
-                <span class="metric-value mono accent" id="gap-missing">0</span>
-                <span class="metric-sub" id="gap-missing-detail">0 core · 0 partial</span>
+                <span class="metric-label">Missing Skills</span>
+                <div class="metric-main">
+                  <span class="metric-value mono danger" id="gap-missing">0</span>
+                  <span class="metric-sub" id="gap-missing-detail">0 core · 0 partial</span>
+                </div>
               </div>
               <div class="metric-cell">
-                <span class="metric-label">Estimated effort</span>
-                <span class="metric-value mono" id="gap-effort">0h</span>
-                <span class="metric-sub" id="gap-effort-detail">&sim;0 weeks at 4h/wk</span>
+                <span class="metric-label">Estimated Effort</span>
+                <div class="metric-main">
+                  <span class="metric-value mono" id="gap-effort">0h</span>
+                  <span class="metric-sub" id="gap-effort-detail">&sim;0 weeks at 4h/wk</span>
+                </div>
               </div>
             </div>
           </section>
           <section class="card">
-            <div class="card-head"><div><h2 class="card-title">Required skill matrix</h2><p class="card-desc">Compared against your goal target.</p></div></div>
+            <div class="card-head matrix-head">
+              <div>
+                <h2 class="card-title">Required skill matrix</h2>
+                <p class="card-desc" id="gap-matrix-desc">Compared against your goal target.</p>
+              </div>
+              <div class="filter-chips" id="gap-filters">
+                <button type="button" class="filter-chip on" id="gap-filter-all">All (0)</button>
+                <button type="button" class="filter-chip" id="gap-filter-missing">Missing (0)</button>
+                <button type="button" class="filter-chip" id="gap-filter-matched">Matched (0)</button>
+              </div>
+            </div>
             <p id="gap-empty" class="empty">Set a goal to see which skills are missing.</p>
             <div id="gap-panel" class="hidden">
-              <div class="filter-chips">
-                <button class="chip on" id="gap-filter-all">All (0)</button>
-                <button class="chip" id="gap-filter-missing">Missing (0)</button>
-                <button class="chip" id="gap-filter-matched">Matched (0)</button>
-              </div>
+              <div class="matrix-wrap">
               <table id="matrix-table" role="table">
                 <thead>
                   <tr><th scope="col">Skill</th><th scope="col">Current &rarr; Target</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
                 </thead>
                 <tbody id="matrix-body"></tbody>
               </table>
+              </div>
               <p class="section-label">Add to gap</p>
               <div class="target-row add-skill-row">
                 <input type="search" id="gap-add-search" placeholder="Add a skill to the gap" aria-label="Gap skill to add">
@@ -204,13 +220,9 @@
 
         <!-- Panel 3: Learning Path & Progress -->
         <section class="panel hidden" id="panel-3" aria-labelledby="step-3" tabindex="0">
-          <section class="card">
-            <div class="card-head"><div><h2 class="card-title">Learning Path</h2><p class="card-desc">Ordered steps, progress, and what comes next.</p></div></div>
-            <p id="path-state" class="hint"></p>
-            <div id="adaptation-banner" class="feedback"></div>
-            <div class="path-chip mono" id="path-chip">0 of 0 steps · 0%</div>
-            <div id="phases"></div>
-          </section>
+          <p id="path-state" class="hint"></p>
+          <div id="adaptation-banner" class="feedback"></div>
+          <div id="phases"></div>
         </section>
 
         <!-- Panel 4: AI Coach & Resilience -->
@@ -236,15 +248,22 @@
                 <input type="text" id="agent-base-url" placeholder="https://example.com">
                 <span id="agent-baseurl-hint" class="hint">API root; <code>/chat/completions</code> is appended.</span>
               </div>
-              <div class="control-group">
-                <button id="agent-richer-btn" class="btn secondary">Use richer model</button>
+              <div class="control-group btn-row">
+                <button type="button" id="agent-richer-btn" class="btn secondary">Use richer model</button>
+              </div>
+              <div class="toggle-row">
+                <div class="toggle-copy">
+                  <strong>Simulate LLM failure</strong>
+                  <span class="hint">Force the deterministic fallback for testing; credentials untouched.</span>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="agent-simulate-failure" aria-label="Simulate LLM failure">
+                  <span class="switch-track"></span>
+                </label>
               </div>
               <div class="control-group btn-row">
-                <button id="agent-save-btn" class="btn primary">Save config</button>
-                <button id="agent-clear-btn" class="btn destructive">Clear config</button>
-              </div>
-              <div class="control-group toggle-row">
-                <label><input type="checkbox" id="agent-simulate-failure"><span class="material-symbols-outlined" aria-hidden="true">error_outline</span> Simulate LLM failure (this request only; credentials untouched)</label>
+                <button type="submit" id="agent-save-btn" class="btn primary">Save config</button>
+                <button type="button" id="agent-clear-btn" class="btn destructive">Clear config</button>
               </div>
             </form>
           </section>
