@@ -5,178 +5,225 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Learning Path — Skill Profile &amp; Gap</title>
 <link rel="stylesheet" href="/style.css">
+<script src="https://unpkg.com/@jsweb/ui@1.3.4/index.umd.js" defer></script>
 </head>
 <body>
-<header>
-<h1>Learning Path</h1>
-<p id="status" class="status"></p>
-</header>
+  <a href="#main" class="skip-link">Skip to main content</a>
 
-<section id="feedback" class="feedback" role="alert" aria-live="polite"></section>
-
-<!-- ===== AI Configuration ===== -->
-<section id="ai-config" class="ai-section">
-  <h2>AI Agent Configuration</h2>
-  <p id="ai-config-status" class="status"></p>
-  <form id="agent-config-form" novalidate>
-    <div class="control-group">
-      <label>Provider</label>
-      <select id="agent-provider"></select>
+  <!-- Sticky summary header. Reactive via @jsweb/ui (createScope) when the CDN
+       loads; capability panels stay vanilla. No offline fallback per D11. -->
+  <header class="summary-header" id="summary-header">
+    <div class="summary-inner">
+      <div class="summary-field">
+        <span class="summary-label">Goal</span>
+        <span class="summary-value" :text="goalText">No goal set</span>
+      </div>
+      <div class="summary-field">
+        <span class="summary-label">Gap</span>
+        <span class="summary-value" :text="gapText">0 skills</span>
+      </div>
+      <div class="summary-field progress">
+        <span class="summary-label">Progress</span>
+        <div class="summary-progress-row">
+          <span class="summary-value" :text="progressText">0 / 0 (0%)</span>
+          <progress :value="progressValue" max="100" class="summary-progress-bar"></progress>
+        </div>
+      </div>
+      <div class="summary-field ai">
+        <span class="summary-label">AI</span>
+        <span class="summary-value" :text="aiText">Not configured</span>
+      </div>
     </div>
-    <div class="control-group">
-      <label>API Key</label>
-      <input type="password" id="agent-api-key" placeholder="API key (never saved in browser state)" autocomplete="off">
-      <span id="agent-key-hint" class="hint"></span>
-    </div>
-    <div class="control-group">
-      <label>Model</label>
-      <input type="text" id="agent-model" placeholder="Model name">
-    </div>
-    <div class="control-group hidden" id="agent-baseurl-group">
-      <label>Base URL</label>
-      <input type="text" id="agent-base-url" placeholder="https://example.com">
-      <span id="agent-baseurl-hint" class="hint">API root; <code>/chat/completions</code> is appended.</span>
-    </div>
-    <div class="control-group">
-      <button type="button" id="agent-richer-btn">Use richer model</button>
-    </div>
-    <div class="control-group">
-      <button type="button" id="agent-save-btn">Save config</button>
-      <button type="button" id="agent-clear-btn">Clear config</button>
-    </div>
-    <div class="control-group">
-      <label><input type="checkbox" id="agent-simulate-failure"> Simulate LLM failure (this request only; credentials untouched)</label>
-    </div>
-  </form>
-</section>
+    <button class="summary-btn summary-btn-ai" id="summary-ai-settings">AI settings</button>
+  </header>
 
-<!-- ===== AI Plan ===== -->
-<section id="ai-plan" class="ai-section">
-  <h2>AI Personalized Plan</h2>
-  <button id="agent-generate-plan">Generate AI Plan</button>
-  <div id="plan-result" class="ai-result hidden">
-    <span id="plan-mode-badge" class="mode-badge"></span>
-    <span id="plan-fallback-reason" class="fallback-reason"></span>
-    <button id="plan-retry">Retry</button>
-    <div id="plan-outdated" class="outdated hidden">AI plan outdated — regenerate after profile/path change.</div>
-    <h3>Summary</h3><p id="plan-summary"></p>
-    <h3>Steps</h3><ul id="plan-steps" role="list"></ul>
-    <h3>Mini-project</h3><p id="plan-mini-project"></p>
-    <h3>Mastery check</h3><p id="plan-mastery-check"></p>
-    <h3>Next step</h3><p id="plan-next-step"></p>
-  </div>
-</section>
+  <nav class="tabs-wrap" aria-label="Capabilities">
+    <ul role="tablist">
+      <li><button role="tab" id="tab-1" aria-selected="true" aria-controls="tab-panel-1" tabindex="0">1. Profile &amp; Goal</button></li>
+      <li><button role="tab" id="tab-2" aria-selected="false" aria-controls="tab-panel-2" tabindex="-1">2. Gap Analysis</button></li>
+      <li><button role="tab" id="tab-3" aria-selected="false" aria-controls="tab-panel-3" tabindex="-1">3. Learning Path &amp; Progress</button></li>
+      <li><button role="tab" id="tab-4" aria-selected="false" aria-controls="tab-panel-4" tabindex="-1">4. AI Coach &amp; Resilience</button></li>
+    </ul>
+  </nav>
 
-<section>
-<h2>Taxonomy</h2>
-<p>Browse and search the skill hierarchy. Paths are shown as <code>Root › Child › Grandchild</code>.</p>
-<input type="search" id="tax-search" placeholder="Search skills…" aria-label="Search taxonomy">
-<ul id="tax-list" role="list"></ul>
-</section>
+  <main id="main" class="panels">
+    <!-- 1. Profile & Goal -->
+    <section role="tabpanel" id="tab-panel-1" aria-labelledby="tab-1" tabindex="0">
+      <section class="card">
+        <h2>Taxonomy</h2>
+        <p>Browse and search the skill hierarchy. Paths are shown as <code>Root › Child › Grandchild</code>.</p>
+        <input type="search" id="tax-search" placeholder="Search skills…" aria-label="Search taxonomy">
+        <ul id="tax-list" role="list"></ul>
+      </section>
 
-<section>
-<h2>Skill Profile</h2>
-<p>Record your current skills and set a goal. Zero skills is valid.</p>
+      <section class="card">
+        <h2>Skill Profile</h2>
+        <p>Record your current skills and set a goal. Zero skills is valid.</p>
 
-<h3>Current skills</h3>
-<table id="profile-table">
-<thead>
-<tr><th>Skill</th><th>Level</th><th>Years</th><th>Note</th><th></th></tr>
-</thead>
-<tbody></tbody>
-</table>
-<div id="empty-profile" class="empty">No profile skills yet.</div>
+        <h3>Current skills</h3>
+        <table id="profile-table">
+          <thead>
+            <tr><th scope="col">Skill</th><th scope="col">Level</th><th scope="col">Years</th><th scope="col">Note</th><th scope="col"></th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+        <div id="empty-profile" class="empty">No profile skills yet.</div>
 
-<h3>Add skill</h3>
-<div class="control-group">
-<input type="search" id="add-skill-search" placeholder="Search a skill to add…" aria-label="Skill to add">
-<button id="add-skill-btn" type="button">Add to profile</button>
-</div>
+        <h3>Add skill</h3>
+        <div class="control-group">
+          <input type="search" id="add-skill-search" placeholder="Search a skill to add…" aria-label="Skill to add">
+          <button id="add-skill-btn" type="button">Add to profile</button>
+        </div>
 
-<h3>Goal</h3>
-<form id="goal-form">
-<div class="control-group">
-<label>Type</label>
-<select id="goal-type" name="type">
-<option value="role">Role</option>
-<option value="project">Project</option>
-<option value="new_stack">New Stack</option>
-</select>
-</div>
-<div class="control-group">
-<label>Description</label>
-<input type="text" id="goal-description" name="description" placeholder="e.g. Go backend" aria-label="Goal description">
-</div>
-<div class="control-group">
-<label>Target skills</label>
-<input type="search" id="goal-target-search" placeholder="Search target skills…" aria-label="Target skill">
-<button id="goal-target-add" type="button">Add target</button>
-<button id="agent-suggest-skills" type="button">Suggest Target Skills</button>
-<div id="goal-targets" class="tag-list"></div>
-<input type="hidden" id="goal-targets-json" name="targetSkills">
-</div>
-<button type="submit">Save profile</button>
-</form>
-<div id="agent-suggestions" class="ai-section hidden">
-  <h3>Suggested target skills</h3>
-  <p id="suggest-mode-badge" class="mode-badge"></p>
-  <p id="suggest-fallback-reason" class="fallback-reason"></p>
-  <ul id="suggest-list" role="list"></ul>
-  <div class="control-group">
-    <button id="suggest-retry">Retry</button>
-    <button id="suggest-dismiss-all">Dismiss all</button>
-  </div>
-  <p class="hint">Accept adds the skill to your goal targets; it is saved when you Save profile.</p>
-</div>
-<p id="no-goal-hint" class="hint" style="display:none">No goal set yet. Set a goal above to see the gap analysis.</p>
-</section>
+        <h3>Goal</h3>
+        <form id="goal-form">
+          <div class="control-group">
+            <label for="goal-type">Type</label>
+            <select id="goal-type" name="type">
+              <option value="role">Role</option>
+              <option value="project">Project</option>
+              <option value="new_stack">New Stack</option>
+            </select>
+          </div>
+          <div class="control-group">
+            <label for="goal-description">Description</label>
+            <input type="text" id="goal-description" name="description" placeholder="e.g. Go backend" aria-label="Goal description">
+          </div>
+          <div class="control-group">
+            <label for="goal-target-search">Target skills</label>
+            <input type="search" id="goal-target-search" placeholder="Search target skills…" aria-label="Target skill">
+            <button id="goal-target-add" type="button">Add target</button>
+            <button id="agent-suggest-skills" type="button">Suggest Target Skills</button>
+            <div id="goal-targets" class="tag-list"></div>
+          </div>
+          <button type="submit">Save profile</button>
+        </form>
 
-<section>
-<h2>Gap Analysis</h2>
-<p id="gap-empty" class="hint">Set a goal to see which skills are missing.</p>
-<div id="gap-panel" class="hidden">
-<div class="counts">
-<span id="gap-auto-count" class="count"></span>
-<span id="gap-eff-count" class="count"></span>
-</div>
-<h3>Effective gap (skills to learn)</h3>
-<ul id="gap-list" role="list"></ul>
-<h3>Add to gap</h3>
-<div class="control-group">
-<input type="search" id="gap-add-search" placeholder="Search a skill to add to gap…" aria-label="Gap skill to add">
-<button id="gap-add-btn" type="button">Add to gap</button>
-</div>
-<h3>Removed from gap</h3>
-<p class="hint">Skills you removed will not appear in the effective gap. Restore them by adding as a target.</p>
-<ul id="removed-list" role="list"></ul>
-</div>
-</section>
+        <section id="agent-suggestions" class="ai-section card">
+          <h3>Suggested target skills</h3>
+          <p id="suggest-mode-badge" class="mode-badge"></p>
+          <p id="suggest-fallback-reason" class="fallback-reason"></p>
+          <ul id="suggest-list" role="list"></ul>
+          <div class="control-group">
+            <button id="suggest-retry">Retry</button>
+            <button id="suggest-dismiss-all">Dismiss all</button>
+          </div>
+          <p class="hint">Accept adds the skill to your goal targets; it is saved when you Save profile.</p>
+        </section>
+      </section>
+    </section>
 
-<section id="path-panel">
-  <h2>Learning Path</h2>
-  <p id="path-state" class="hint"></p>
-  <div id="adaptation-banner" class="feedback" style="display:none"></div>
-  <div id="agent-replan" class="ai-section">
-    <button id="agent-explain-adaptation">Explain Adaptation</button>
-    <div id="replan-result" class="ai-result hidden">
-      <span id="replan-mode-badge" class="mode-badge"></span>
-      <span id="replan-fallback-reason" class="fallback-reason"></span>
-      <button id="replan-retry">Retry</button>
-      <h3>Summary</h3><p id="replan-summary"></p>
-      <h3>Impact</h3><p id="replan-impact"></p>
-      <h3>Next focus</h3><p id="replan-next-focus"></p>
-    </div>
-  </div>
-  <div id="path-summary" class="counts" style="display:none">
-    <span id="path-completed" class="count"></span>
-    <span id="path-total" class="count"></span>
-    <span id="path-percent" class="count"></span>
-  </div>
-  <progress id="path-progress" value="0" max="100" style="display:none; width:100%; max-width:320px; height:14px;"></progress>
-  <ul id="path-list" role="list"></ul>
-  <p id="path-next" class="hint"></p>
-</section>
+    <!-- 2. Gap Analysis -->
+    <section role="tabpanel" id="tab-panel-2" aria-labelledby="tab-2" tabindex="0" hidden>
+      <section class="card">
+        <h2>Gap Analysis</h2>
+        <p id="gap-empty" class="hint">Set a goal to see which skills are missing.</p>
+        <div id="gap-panel" class="hidden">
+          <div class="counts">
+            <span id="gap-auto-count" class="count"></span>
+            <span id="gap-eff-count" class="count"></span>
+          </div>
+          <h3>Effective gap (skills to learn)</h3>
+          <ul id="gap-list" role="list"></ul>
+          <h3>Add to gap</h3>
+          <div class="control-group">
+            <input type="search" id="gap-add-search" placeholder="Search a skill to add to gap…" aria-label="Gap skill to add">
+            <button id="gap-add-btn" type="button">Add to gap</button>
+          </div>
+          <h3>Removed from gap</h3>
+          <p class="hint">Skills you removed will not appear in the effective gap. Use Restore to bring them back.</p>
+          <ul id="removed-list" role="list"></ul>
+        </div>
+      </section>
+    </section>
 
-<script src="/app.js"></script>
+    <!-- 3. Learning Path & Progress -->
+    <section role="tabpanel" id="tab-panel-3" aria-labelledby="tab-3" tabindex="0" hidden>
+      <section id="path-panel" class="card">
+        <h2>Learning Path</h2>
+        <p id="path-state" class="hint"></p>
+        <div id="adaptation-banner" class="feedback" style="display:none"></div>
+        <div id="agent-replan" class="ai-section card">
+          <button id="agent-explain-adaptation">Explain Adaptation</button>
+          <div id="replan-result" class="ai-result hidden">
+            <span id="replan-mode-badge" class="mode-badge"></span>
+            <span id="replan-fallback-reason" class="fallback-reason"></span>
+            <button id="replan-retry">Retry</button>
+            <h3>Summary</h3><p id="replan-summary"></p>
+            <h3>Impact</h3><p id="replan-impact"></p>
+            <h3>Next focus</h3><p id="replan-next-focus"></p>
+          </div>
+        </div>
+        <div id="path-summary" class="counts" style="display:none">
+          <span id="path-completed" class="count"></span>
+          <span id="path-total" class="count"></span>
+          <span id="path-percent" class="count"></span>
+        </div>
+        <progress id="path-progress" value="0" max="100"></progress>
+        <ul id="path-list" role="list"></ul>
+        <p id="path-next" class="hint"></p>
+      </section>
+    </section>
+
+    <!-- 4. AI Coach & Resilience -->
+    <section role="tabpanel" id="tab-panel-4" aria-labelledby="tab-4" tabindex="0" hidden>
+      <section class="card">
+        <details id="ai-settings-details">
+          <summary>AI Agent Configuration</summary>
+          <p id="ai-config-status" class="status"></p>
+          <form id="agent-config-form" novalidate>
+            <div class="control-group">
+              <label for="agent-provider">Provider</label>
+              <select id="agent-provider"></select>
+            </div>
+            <div class="control-group">
+              <label for="agent-api-key">API Key</label>
+              <input type="password" id="agent-api-key" placeholder="API key (never saved in browser state)" autocomplete="off">
+              <span id="agent-key-hint" class="hint"></span>
+            </div>
+            <div class="control-group">
+              <label for="agent-model">Model</label>
+              <input type="text" id="agent-model" placeholder="Model name">
+            </div>
+            <div class="control-group hidden" id="agent-baseurl-group">
+              <label for="agent-base-url">Base URL</label>
+              <input type="text" id="agent-base-url" placeholder="https://example.com">
+              <span id="agent-baseurl-hint" class="hint">API root; <code>/chat/completions</code> is appended.</span>
+            </div>
+            <div class="control-group">
+              <button type="button" id="agent-richer-btn">Use richer model</button>
+            </div>
+            <div class="control-group">
+              <button type="button" id="agent-save-btn">Save config</button>
+              <button type="button" id="agent-clear-btn">Clear config</button>
+            </div>
+            <div class="control-group">
+              <label><input type="checkbox" id="agent-simulate-failure"> Simulate LLM failure (this request only; credentials untouched)</label>
+            </div>
+          </form>
+        </details>
+      </section>
+
+      <section class="card">
+        <h2>AI Personalized Plan</h2>
+        <button id="agent-generate-plan">Generate AI Plan</button>
+        <div id="plan-result" class="ai-result hidden">
+          <span id="plan-mode-badge" class="mode-badge"></span>
+          <span id="plan-fallback-reason" class="fallback-reason"></span>
+          <button id="plan-retry">Retry</button>
+          <div id="plan-outdated" class="outdated hidden">AI plan outdated — regenerate after profile/path change.</div>
+          <h3>Summary</h3><p id="plan-summary"></p>
+          <h3>Steps</h3><ul id="plan-steps" role="list"></ul>
+          <h3>Mini-project</h3><p id="plan-mini-project"></p>
+          <h3>Mastery check</h3><p id="plan-mastery-check"></p>
+          <h3>Next step</h3><p id="plan-next-step"></p>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <div id="feedback" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="/app.js" defer></script>
 </body>
 </html>

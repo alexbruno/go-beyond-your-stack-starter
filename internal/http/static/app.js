@@ -10,8 +10,23 @@ let agentConfig = { configured: false, provider: "", model: "", baseUrl: "" };
 let planFingerprint = null;      // fingerprint of the last generated AI plan
 let simulateFailure = false;     // failure toggle (not persisted)
 
+// @jsweb/ui reactive summary header (CDN, D11). Set to the scope instance once
+// the script loads; capability panels stay vanilla.
+let summaryScope = null;
+const summary = {
+  goalText: "No goal set",
+  gapText: "0 skills",
+  progressText: "0 / 0 (0%)",
+  progressValue: 0,
+  aiText: "Not configured",
+  openAISettings: function () {
+    switchTab(3); // AI Coach & Resilience tab (1-based)
+    const details = document.getElementById("ai-settings-details");
+    if (details) details.open = true;
+  },
+};
+
 const els = {
-  status: document.getElementById("status"),
   feedback: document.getElementById("feedback"),
   taxSearch: document.getElementById("tax-search"),
   taxList: document.getElementById("tax-list"),
@@ -26,8 +41,6 @@ const els = {
   goalTargetAdd: document.getElementById("goal-target-add"),
   goalTargetAddSuggest: document.getElementById("agent-suggest-skills"),
   goalTargets: document.getElementById("goal-targets"),
-  goalTargetsJson: document.getElementById("goal-targets-json"),
-  noGoalHint: document.getElementById("no-goal-hint"),
   gapEmpty: document.getElementById("gap-empty"),
   gapPanel: document.getElementById("gap-panel"),
   gapAutoCount: document.getElementById("gap-auto-count"),
@@ -106,8 +119,11 @@ function pathLabel(id) {
 function showFeedback(kind, message) {
   const fb = els.feedback;
   fb.textContent = message;
-  fb.className = "feedback " + kind;
-  fb.style.display = message ? "block" : "none";
+  fb.className = "toast " + kind;
+  fb.setAttribute("aria-hidden", message ? "false" : "true");
+  if (message && kind === "success") {
+    setTimeout(() => { showFeedback("", ""); }, 4000);
+  }
 }
 
 async function fetchJSON(path, method, body) {
@@ -130,15 +146,6 @@ async function fetchJSON(path, method, body) {
   } catch (err) {
     return { ok: false, message: err.message || "network error" };
   }
-}
-
-function skillOption(id) {
-  const s = byId[id];
-  if (!s) return "";
-  const opt = document.createElement("option");
-  opt.value = id;
-  opt.textContent = pathLabel(id);
-  return opt.outerHTML;
 }
 
 function renderTaxonomy() {
@@ -237,9 +244,7 @@ function renderProfile() {
     tbody.appendChild(tr);
   }
 
-  // add-skill search
   const q = els.addSkillSearch.value.toLowerCase();
-  // Rebuild options each render to keep filter live (simple approach).
   els.addSkillBtn.disabled = true;
   els.addSkillBtn.textContent = "Add to profile";
 }
@@ -257,7 +262,6 @@ function renderGoalTargets() {
     tag.appendChild(b);
     els.goalTargets.appendChild(tag);
   }
-  els.goalTargetsJson.value = JSON.stringify(goalTargets);
 }
 
 async function loadState() {
@@ -283,9 +287,11 @@ async function loadState() {
   renderProfile();
 
   previousPath = null; // fresh load: no adaptation banner
+  initSummaryScope();
   await loadGap();
   await loadPath();
   await loadAgentConfig();
+  renderSummary();
 }
 
 async function loadAgentConfig() {
@@ -306,7 +312,6 @@ async function loadAgentConfig() {
     ? "Configured: " + agentConfig.provider + " (" + agentConfig.model + ")"
     : "Not configured";
 
-  // Populate providers and default model from metadata.
   els.agentProvider.innerHTML = "";
   for (const p of agentConfig.providers) {
     const opt = document.createElement("option");
@@ -314,12 +319,9 @@ async function loadAgentConfig() {
     opt.textContent = p.label + (p.requiresBaseUrl ? " (base URL required)" : "");
     els.agentProvider.appendChild(opt);
   }
-  // Select current provider if configured, else gemini.
   els.agentProvider.value = agentConfig.provider || "gemini";
   updateProviderDefaults(els.agentProvider.value);
 
-  // Model prefill: keep the provider default set by updateProviderDefaults;
-  // only overwrite with the saved model when configured and non-empty.
   if (agentConfig.model) {
     els.agentModel.value = agentConfig.model;
   }
@@ -329,10 +331,10 @@ async function loadAgentConfig() {
   els.agentAPIKey.value = ""; // never prefill
   els.agentBaseURL.value = agentConfig.baseUrl || "";
   els.agentSimulate.checked = simulateFailure;
+  renderSummary();
 }
 
 function updateProviderDefaults(providerId) {
-  // Use server-provided metadata when available, with a safe hardcoded fallback.
   const meta = agentConfig.providers.find((p) => p.id === providerId);
   let d;
   if (meta) {
@@ -351,6 +353,7 @@ function updateProviderDefaults(providerId) {
   }
   els.agentBaseURLGroup.classList.toggle("hidden", !d.baseUrl);
   els.agentRicherBtn.title = d.richer ? "Switch to richer model: " + d.richer : "";
+  renderSummary();
 }
 
 async function saveAgentConfig() {
@@ -395,14 +398,13 @@ async function clearAgentConfig() {
   await loadAgentConfig();
 }
 
-
-
 async function loadGap() {
   const res = await fetchJSON("/api/gap", "GET");
   if (!res.ok) {
     if (res.status === 409) {
       els.gapPanel.classList.add("hidden");
       els.gapEmpty.style.display = "block";
+      renderSummary();
       return;
     }
     showFeedback("error", "Failed to load gap: " + res.message);
@@ -417,6 +419,7 @@ function renderGap() {
   if (!hasGoal) {
     els.gapPanel.classList.add("hidden");
     els.gapEmpty.style.display = "block";
+    renderSummary();
     return;
   }
   els.gapEmpty.style.display = "none";
@@ -437,13 +440,19 @@ function renderGap() {
     els.gapList.appendChild(li);
   }
 
-  // removed echo
   els.removedList.innerHTML = "";
   for (const s of gap.removed) {
     const li = document.createElement("li");
     li.textContent = pathLabel(s.id) + " (removed)";
+    const restore = document.createElement("button");
+    restore.type = "button";
+    restore.textContent = "Restore";
+    restore.setAttribute("aria-label", "Restore " + pathLabel(s.id) + " to the gap");
+    restore.onclick = () => restoreRemoved(s.id);
+    li.appendChild(restore);
     els.removedList.appendChild(li);
   }
+  renderSummary();
 }
 
 async function loadPath() {
@@ -493,9 +502,9 @@ function renderPath() {
     els.pathList.innerHTML = "";
     els.pathNext.textContent = "";
   }
+  renderSummary();
 }
 
-// Resolve nextStepId to its step's taxonomy path label, or the skill name.
 function nextStepLabel() {
   if (!path || path.nextStepId == null) return "";
   for (const s of path.steps) {
@@ -660,67 +669,12 @@ async function saveProfile() {
   checkPlanOutdated();
 }
 
-// ---- event wiring ----
-els.taxSearch.addEventListener("input", renderTaxonomy);
-els.addSkillSearch.addEventListener("input", () => {
-  const hasMatch = taxonomy.some((s) => s.name.toLowerCase().includes(els.addSkillSearch.value.toLowerCase()));
-  els.addSkillBtn.disabled = !hasMatch || profile.skills.some((sk) => sk.skillId === skillIdFromSearch());
-});
-els.addSkillBtn.addEventListener("click", () => {
-  const id = skillIdFromSearch();
-  if (id != null) addProfileSkill(id);
-});
-
-function skillIdFromSearch() {
-  const q = els.addSkillSearch.value.trim().toLowerCase();
-  for (const s of taxonomy) {
-    if (s.name.toLowerCase() === q) return s.id;
-  }
-  return null;
+async function restoreRemoved(id) {
+  const nextRemoved = profile.gapOverrides.removed.filter((x) => x !== id);
+  if (nextRemoved.length === profile.gapOverrides.removed.length) return; // not removed
+  await saveOverrides(profile.gapOverrides.added, nextRemoved);
+  showFeedback("success", "Restored " + pathLabel(id));
 }
-
-els.goalTargetAdd.addEventListener("click", () => {
-  const q = els.goalTargetSearch.value.trim().toLowerCase();
-  for (const s of taxonomy) {
-    if (s.name.toLowerCase() === q) {
-      if (!goalTargets.includes(s.id)) goalTargets.push(s.id);
-      els.goalTargetSearch.value = "";
-      renderGoalTargets();
-      return;
-    }
-  }
-  showFeedback("error", "Unknown skill: " + els.goalTargetSearch.value);
-});
-els.goalTargetSearch.addEventListener("keypress", (e) => { if (e.key === "Enter") els.goalTargetAdd.click(); });
-
-els.goalType.addEventListener("change", () => { if (profile.goal) profile.goal.type = els.goalType.value; });
-els.goalDescription.addEventListener("input", () => { if (profile.goal) profile.goal.description = els.goalDescription.value; });
-
-els.goalForm.addEventListener("submit", (e) => {
-  e.preventDefault();
-  const type = els.goalType.value;
-  const description = els.goalDescription.value.trim();
-  if (!description) { showFeedback("error", "Goal description is required"); return; }
-  profile.goal = { type, description, targetSkills: goalTargets.slice() };
-  saveProfile();
-});
-
-els.gapAddBtn.addEventListener("click", () => {
-  const q = els.gapAddSearch.value.trim().toLowerCase();
-  for (const s of taxonomy) {
-    if (s.name.toLowerCase() === q) {
-      if (profile.skills.some((sk) => sk.skillId === s.id)) {
-        showFeedback("error", s.name + " is already in your profile");
-      } else {
-        addToGap(s.id);
-      }
-      els.gapAddSearch.value = "";
-      return;
-    }
-  }
-  showFeedback("error", "Unknown skill: " + els.gapAddSearch.value);
-});
-els.gapAddSearch.addEventListener("keypress", (e) => { if (e.key === "Enter") els.gapAddBtn.click(); });
 
 // ===== AI agent helpers =====
 
@@ -848,23 +802,220 @@ function checkPlanOutdated() {
   }).catch(() => {});
 }
 
+// ===== Summary header =====
+
+function renderSummary() {
+  const hasGoal = profile.goal != null;
+  summary.goalText = hasGoal
+    ? (profile.goal.description || "") + " (" + profile.goal.type + ")"
+    : "No goal set";
+  const effCount = gap.effective ? gap.effective.length : 0;
+  summary.gapText = effCount + " skill" + (effCount === 1 ? "" : "s");
+
+  let completed = 0, total = 0, pct = 0;
+  if (path) {
+    completed = path.completedCount || 0;
+    total = path.totalCount || 0;
+    pct = path.percent || 0;
+  }
+  summary.progressText = completed + " / " + total + " (" + pct + "%)";
+  summary.progressValue = pct;
+
+  summary.aiText = agentConfig.configured
+    ? "Configured: " + (agentConfig.provider || "") + " (" + (agentConfig.model || "") + ")"
+    : "Not configured";
+
+  // Mutating the reactive summary triggers @jsweb/ui DOM updates when the CDN
+  // scope is active. Otherwise the values are read directly by the scope.
+}
+
+function initSummaryScope() {
+  if (!(window.jsweb && window.jsweb.ui)) return;
+  const { reactive, createScope } = window.jsweb.ui;
+  // Wrap the plain summary object so property mutations are reflected in the
+  // sticky header via :text directives.
+  const reactiveSummary = reactive({
+    goalText: summary.goalText,
+    gapText: summary.gapText,
+    progressText: summary.progressText,
+    progressValue: summary.progressValue,
+    aiText: summary.aiText,
+    openAISettings: summary.openAISettings,
+  });
+  summaryScope = createScope("#summary-header", reactiveSummary);
+  // Keep the reactive copy in sync with the plain summary on each render.
+  const _render = renderSummary;
+  renderSummary = function () {
+    _render();
+    reactiveSummary.goalText = summary.goalText;
+    reactiveSummary.gapText = summary.gapText;
+    reactiveSummary.progressText = summary.progressText;
+    reactiveSummary.progressValue = summary.progressValue;
+    reactiveSummary.aiText = summary.aiText;
+  };
+}
+
+// ===== withBusy helper =====
+
+function withBusy(button, label, fn) {
+  return async function (ev) {
+    if (button.getAttribute("aria-busy") === "true") return;
+    const origLabel = button.textContent;
+    button.setAttribute("aria-busy", "true");
+    button.disabled = true;
+    button.textContent = label;
+    try {
+      return await fn(ev);
+    } finally {
+      button.disabled = false;
+      button.removeAttribute("aria-busy");
+      button.textContent = origLabel;
+    }
+  };
+}
+
+// ===== Tab controller =====
+
+const tabs = [
+  { id: "tab-1", panel: "tab-panel-1" },
+  { id: "tab-2", panel: "tab-panel-2" },
+  { id: "tab-3", panel: "tab-panel-3" },
+  { id: "tab-4", panel: "tab-panel-4" },
+];
+let activeTabIndex = 0;
+
+function getTabEl(i) { return document.getElementById(tabs[i].id); }
+function getPanelEl(i) { return document.getElementById(tabs[i].panel); }
+
+function switchTab(index) {
+  if (index < 0 || index >= tabs.length || index === activeTabIndex) return;
+  const prev = getTabEl(activeTabIndex);
+  const next = getTabEl(index);
+  prev.setAttribute("aria-selected", "false");
+  prev.setAttribute("tabindex", "-1");
+  getPanelEl(activeTabIndex).hidden = true;
+  next.setAttribute("aria-selected", "true");
+  next.setAttribute("tabindex", "0");
+  getPanelEl(index).hidden = false;
+  next.focus({ preventScroll: true });
+  activeTabIndex = index;
+}
+
+function initTabs() {
+  const tablist = document.querySelector('ul[role="tablist"]');
+  if (!tablist) return;
+
+  tablist.addEventListener("click", (ev) => {
+    const btn = ev.target.closest('button[role="tab"]');
+    if (!btn) return;
+    const idx = tabs.findIndex((t) => t.id === btn.id);
+    if (idx !== -1) switchTab(idx);
+  });
+
+  tablist.addEventListener("keydown", (ev) => {
+    const btn = ev.target.closest('button[role="tab"]');
+    if (!btn) return;
+    const idx = tabs.findIndex((t) => t.id === btn.id);
+    let next = idx;
+    switch (ev.key) {
+      case "ArrowRight": next = (idx + 1) % tabs.length; ev.preventDefault(); break;
+      case "ArrowLeft": next = (idx - 1 + tabs.length) % tabs.length; ev.preventDefault(); break;
+      case "Home": next = 0; ev.preventDefault(); break;
+      case "End": next = tabs.length - 1; ev.preventDefault(); break;
+      default: return;
+    }
+    switchTab(next);
+  });
+}
+
 // ===== event wiring ====
 
-els.agentProvider.addEventListener("change", () => { updateProviderDefaults(els.agentProvider.value); });
-els.agentRicherBtn.addEventListener("click", () => {
-  const meta = agentConfig.providers.find((p) => p.id === els.agentProvider.value);
-  const richer = meta ? meta.richerModel : "";
-  if (richer) els.agentModel.value = richer;
-});
-els.agentSaveBtn.addEventListener("click", saveAgentConfig);
-els.agentClearBtn.addEventListener("click", clearAgentConfig);
-els.agentSimulate.addEventListener("change", () => { simulateFailure = els.agentSimulate.checked; });
-els.agentGeneratePlan.addEventListener("click", generatePlan);
-els.planRetry.addEventListener("click", generatePlan);
-els.goalTargetAddSuggest.addEventListener("click", suggestSkills);
-els.suggestRetry.addEventListener("click", suggestSkills);
-els.suggestDismissAll.addEventListener("click", () => { els.suggestList.innerHTML = ""; });
-els.agentExplainAdaptation.addEventListener("click", explainAdaptation);
-els.replanRetry.addEventListener("click", explainAdaptation);
+function wireEvents() {
+  els.taxSearch.addEventListener("input", renderTaxonomy);
+  els.addSkillSearch.addEventListener("input", () => {
+    const hasMatch = taxonomy.some((s) => s.name.toLowerCase().includes(els.addSkillSearch.value.toLowerCase()));
+    els.addSkillBtn.disabled = !hasMatch || profile.skills.some((sk) => sk.skillId === skillIdFromSearch());
+  });
+  els.addSkillBtn.addEventListener("click", () => {
+    const id = skillIdFromSearch();
+    if (id != null) addProfileSkill(id);
+  });
+
+  function skillIdFromSearch() {
+    const q = els.addSkillSearch.value.trim().toLowerCase();
+    for (const s of taxonomy) {
+      if (s.name.toLowerCase() === q) return s.id;
+    }
+    return null;
+  }
+
+  els.goalTargetAdd.addEventListener("click", () => {
+    const q = els.goalTargetSearch.value.trim().toLowerCase();
+    for (const s of taxonomy) {
+      if (s.name.toLowerCase() === q) {
+        if (!goalTargets.includes(s.id)) goalTargets.push(s.id);
+        els.goalTargetSearch.value = "";
+        renderGoalTargets();
+        return;
+      }
+    }
+    showFeedback("error", "Unknown skill: " + els.goalTargetSearch.value);
+  });
+  els.goalTargetSearch.addEventListener("keypress", (e) => { if (e.key === "Enter") els.goalTargetAdd.click(); });
+
+  els.goalType.addEventListener("change", () => { if (profile.goal) profile.goal.type = els.goalType.value; });
+  els.goalDescription.addEventListener("input", () => { if (profile.goal) profile.goal.description = els.goalDescription.value; });
+
+  els.goalForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const type = els.goalType.value;
+    const description = els.goalDescription.value.trim();
+    if (!description) { showFeedback("error", "Goal description is required"); return; }
+    profile.goal = { type, description, targetSkills: goalTargets.slice() };
+    saveProfile();
+  });
+
+  els.gapAddBtn.addEventListener("click", () => {
+    const q = els.gapAddSearch.value.trim().toLowerCase();
+    for (const s of taxonomy) {
+      if (s.name.toLowerCase() === q) {
+        if (profile.skills.some((sk) => sk.skillId === s.id)) {
+          showFeedback("error", s.name + " is already in your profile");
+        } else {
+          addToGap(s.id);
+        }
+        els.gapAddSearch.value = "";
+        return;
+      }
+    }
+    showFeedback("error", "Unknown skill: " + els.gapAddSearch.value);
+  });
+  els.gapAddSearch.addEventListener("keypress", (e) => { if (e.key === "Enter") els.gapAddBtn.click(); });
+
+  // ===== AI agent wiring =====
+  els.agentProvider.addEventListener("change", () => { updateProviderDefaults(els.agentProvider.value); });
+  els.agentRicherBtn.addEventListener("click", () => {
+    const meta = agentConfig.providers.find((p) => p.id === els.agentProvider.value);
+    const richer = meta ? meta.richerModel : "";
+    if (richer) els.agentModel.value = richer;
+  });
+  els.agentSaveBtn.addEventListener("click", withBusy(els.agentSaveBtn, "Saving…", saveAgentConfig));
+  els.agentClearBtn.addEventListener("click", withBusy(els.agentClearBtn, "Clearing…", clearAgentConfig));
+  els.agentSimulate.addEventListener("change", () => { simulateFailure = els.agentSimulate.checked; });
+  els.agentGeneratePlan.addEventListener("click", withBusy(els.agentGeneratePlan, "Generating…", generatePlan));
+  els.planRetry.addEventListener("click", withBusy(els.planRetry, "Retrying…", generatePlan));
+  els.goalTargetAddSuggest.addEventListener("click", withBusy(els.goalTargetAddSuggest, "Suggesting…", suggestSkills));
+  els.suggestRetry.addEventListener("click", withBusy(els.suggestRetry, "Retrying…", suggestSkills));
+  els.suggestDismissAll.addEventListener("click", () => { els.suggestList.innerHTML = ""; });
+  els.agentExplainAdaptation.addEventListener("click", withBusy(els.agentExplainAdaptation, "Explaining…", explainAdaptation));
+  els.replanRetry.addEventListener("click", withBusy(els.replanRetry, "Retrying…", explainAdaptation));
+
+  // Tab controller + summary AI-settings shortcut
+  initTabs();
+  const aiSettingsBtn = document.getElementById("summary-ai-settings");
+  if (aiSettingsBtn) {
+    aiSettingsBtn.addEventListener("click", () => { summary.openAISettings(); });
+  }
+}
 
 loadState().catch((err) => { showFeedback("error", "Startup failed: " + (err.message || err)); });

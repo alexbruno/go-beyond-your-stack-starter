@@ -140,6 +140,18 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Commits:** `61965a1` (first implementing commit carries `Decision: D10`); `66c0fdc` (follow-up Snapshot commit carries `Decision: D10`); `4e9d26f` (worklog entry committed after the code because history must not be rewritten).
 - **Looking back:** TBD.
 
+### D11. Adopt design-engineering references and `@jsweb/ui` via pinned CDN for the summary header
+
+- **When:** day 2 (B4)
+- **Area:** UI, tooling, architecture
+- **Context:** B4 needs demo-grade polish. The Product Owner installed `emilkowalski/skills` and the `jsweb-ui` (`@jsweb/ui`) skill as references and chose the CDN path. The demo already depends on online inference APIs, so offline UI operation is **not** a requirement. D2 still requires an embedded static UI and single-command Go startup; no Node build pipeline.
+- **Options considered:** (1) vendor a runtime and rewrite the UI; (2) use a pinned CDN script; (3) keep the UI vanilla-only and use `@jsweb/ui` only as a reference.
+- **Choice:** Apply the design-engineering principles from `emilkowalski/skills` (restrained motion, press/hover/focus, reduced motion, layout stability). Load `https://unpkg.com/@jsweb/ui@1.3.4/index.umd.js` with `defer` and use `createScope`/reactive state for the sticky summary header (goal, gap, progress, AI status/mode). The capability panels remain vanilla. No fallback/`?vanilla=1` path is required; if the CDN is unavailable, the summary enhancement is unavailable, which is accepted because the demo already requires network for inference.
+- **Why:** Honors the Product Owner's CDN choice and adds a visible reactive enhancement without a build step or a full UI rewrite. Trade-off: the summary depends on the CDN; offline UI is explicitly out of scope.
+- **Agent's role:** Architect evaluated the references and integration boundary; implementation stays with the Developer.
+- **Commits:** TBD (first UI shell commit carries `Decision: D11`).
+- **Looking back:** TBD.
+
 ## Anything else
 
 - Starter files (`README.md`, `skills.json`, `STACK_TIERS.md`, `.worklog/README.md`) were imported from the hackathon starter repo alongside `AGENTS.md` and `data/.gitignore` for local-only runtime config.
