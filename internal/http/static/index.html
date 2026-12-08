@@ -65,7 +65,7 @@
         </div>
         <div class="summary-metric ai">
           <span class="summary-label">AI</span>
-          <span class="summary-value" id="summary-ai" :text="aiText">Not configured</span>
+          <span class="summary-value" id="summary-ai" :text="aiText" :title="aiText">Not configured</span>
         </div>
         <button class="summary-btn" id="summary-ai-settings">AI settings</button>
       </header>
@@ -120,7 +120,6 @@
                   </div>
                   <div id="goal-targets" class="chips"></div>
                 </div>
-                <button type="submit" id="goal-form-submit" class="btn primary">Save profile</button>
               </div>
 
               <section id="agent-suggestions" class="ai-section card hidden">

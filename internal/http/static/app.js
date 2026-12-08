@@ -58,6 +58,9 @@ const els = {
   pathPercent: document.getElementById("path-percent"),
   pathList: document.getElementById("path-list"),
   pathNext: document.getElementById("path-next"),
+  // Canvas head
+  canvasTitle: document.getElementById("canvas-title"),
+  canvasSub: document.getElementById("canvas-sub"),
   // AI config
   aiConfigStatus: document.getElementById("ai-config-status"),
   agentProvider: document.getElementById("agent-provider"),
@@ -173,10 +176,12 @@ function renderTaxonomy() {
     span.textContent = pathLabel(s.id);
     copy.appendChild(span);
     row.appendChild(copy);
-    const tag = document.createElement("span");
-    tag.className = "tag";
-    tag.textContent = (s.category || "");
-    row.appendChild(tag);
+    if (s.category) {
+      const tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = s.category;
+      row.appendChild(tag);
+    }
     const btn = document.createElement("button");
     btn.type = "button";
     btn.textContent = "+";
@@ -670,6 +675,17 @@ async function saveOverrides(added, removed) {
   checkPlanOutdated();
 }
 
+function doSaveProfile(button) {
+  const type = els.goalType.value;
+  const description = els.goalDescription.value.trim();
+  if (!description) { showFeedback("error", "Goal description is required"); return; }
+  if (!profile.goal) profile.goal = { type, description, targetSkills: [] };
+  profile.goal.type = type;
+  profile.goal.description = description;
+  profile.goal.targetSkills = goalTargets.slice();
+  return withBusy(button, "Saving…", saveProfile)();
+}
+
 async function saveProfile() {
   previousPath = path ? JSON.parse(JSON.stringify(path)) : null;
   const goal = profile.goal
@@ -950,6 +966,21 @@ function switchStep(index) {
   getPanelEl(index).classList.remove("hidden");
   nextEl.focus({ preventScroll: true });
   activeStepIndex = index;
+  updateCanvasTitle();
+}
+
+const canvasTitles = [
+  { title: "Profile & Goal", sub: "Shape the starting point for your learning path." },
+  { title: "Gap Analysis", sub: "Skills missing to reach your goal." },
+  { title: "Learning Path", sub: "Ordered steps, progress, and what comes next." },
+  { title: "AI Coach", sub: "Plan and fallback" },
+];
+
+function updateCanvasTitle() {
+  const c = canvasTitles[activeStepIndex];
+  if (!c) return;
+  if (els.canvasTitle) els.canvasTitle.textContent = c.title;
+  if (els.canvasSub) els.canvasSub.textContent = c.sub;
 }
 
 function initSteps() {
@@ -1011,18 +1042,11 @@ function wireEvents() {
 
   els.goalDescription.addEventListener("input", () => { if (profile.goal) profile.goal.description = els.goalDescription.value; });
 
-  const goalFormSubmit = document.getElementById("goal-form-submit");
-  if (goalFormSubmit) {
-    goalFormSubmit.addEventListener("click", (e) => {
+  const goalSaveBtn = document.getElementById("goal-save-btn");
+  if (goalSaveBtn) {
+    goalSaveBtn.addEventListener("click", (e) => {
       e.preventDefault();
-      const type = els.goalType.value;
-      const description = els.goalDescription.value.trim();
-      if (!description) { showFeedback("error", "Goal description is required"); return; }
-      if (!profile.goal) profile.goal = { type, description, targetSkills: [] };
-      profile.goal.type = type;
-      profile.goal.description = description;
-      profile.goal.targetSkills = goalTargets.slice();
-      return withBusy(goalFormSubmit, "Saving…", saveProfile)();
+      return doSaveProfile(goalSaveBtn);
     });
   }
 

@@ -832,6 +832,20 @@ input::placeholder {
   margin: 6px 0;
 }
 
+/* M3: quiet plan steps list (no raw bullets) */
+#plan-steps {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 0 0;
+}
+#plan-steps li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+#plan-steps li:last-child {
+  border-bottom: 0;
+}
+
 /* Forms / control groups */
 .control-group {
   margin: 8px 0 14px 0;
