@@ -164,6 +164,18 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Commits:** `aa9b8e4` (first redesign commit carries `Decision: D12`); `fed1bac` (summary-strip DOM rendering fix); `49e81f8` (progress-bar guard and instrumentation cleanup); `8ff51d3` (review fixes: pathPanel, real `@jsweb/ui` directives, `.hidden`, profile rows); `abefd8b` (review fixes: wire top Save profile, per-step canvas titles, empty tag, quiet plan list).
 - **Looking back:** The Quiet direction resolved the visual rejection and the five capabilities stay central. Process note: the follow-up fix commits `8ff51d3`/`abefd8b` implement D12 but were committed without the `Decision: D12` trailer; history is preserved forward-only and future D12 work carries it. The summary strip is now genuinely driven by `@jsweb/ui` directives (no direct DOM fallback), matching D11.
 
+### D13. Adopt the Pathflow visual direction (Stitch refinement)
+
+- **When:** day 2 (B4 second design revision)
+- **Area:** UI, design system, fonts, summary placement
+- **Context:** The Quiet workspace fixed the 2000s look but still read as a clean admin tool. The project author used Stitch to create **Pathflow**, a Todoist-inspired refinement: warm-stone sidebar, white centered column, hairline cards, three font roles, status pills, and an always-visible sidebar summary.
+- **Options considered:** (1) keep Quiet; (2) Pathflow with Google Fonts CDN, deterministic heuristics, and the summary in the sidebar footer; (3) Pathflow with self-hosted fonts; (4) a dark-mode variant (out of scope).
+- **Choice:** Pathflow. Google Fonts + Material Symbols via CDN; heuristics for readiness/effort/phases/hours labeled “estimated”; summary moved from the top strip to the sidebar footer (goal, gap, readiness, path, AI). Light theme only; no fake persona.
+- **Why:** warmer and more modern/professional, a calmer single reading column, clearer hierarchy and states, while keeping the five capabilities and the zero-build vanilla UI. Trade-offs: network dependency for fonts/icons; some metrics are deterministic estimates rather than stored data; the narrower column uses less width.
+- **Agent's role:** the project author created the Stitch design and assets; the Architect mapped it to the app in `workflow/b4-demo-ready-ui/design/IMPLEMENTATION.md` and updated `DESIGN.md`.
+- **Commits:** TBD (first Pathflow commit carries `Decision: D13`).
+- **Looking back:** TBD.
+
 ## Anything else
 
 - Starter files (`README.md`, `skills.json`, `STACK_TIERS.md`, `.worklog/README.md`) were imported from the hackathon starter repo alongside `AGENTS.md` and `data/.gitignore` for local-only runtime config.
