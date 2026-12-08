@@ -106,6 +106,36 @@ directory (default `data/agent.json`):
 Stop the service and delete `data/agent.json` to clear the AI configuration.
 
 
+## Demo UI (B4)
+
+The embedded web UI is a single-command, zero-build demo that surfaces all
+five core capabilities through four guided tabs:
+
+1. **Profile & Goal** — current skills table, add skill, taxonomy search,
+   goal form, and AI target suggestions.
+2. **Gap Analysis** — automatic/effective gap, add to gap, and a removed
+   list with a direct **Restore** button per item.
+3. **Learning Path & Progress** — ordered steps with notes, NEXT highlight,
+   pending/context prerequisites, progress bar, and adaptation banner.
+4. **AI Coach & Resilience** — provider settings (collapsed by default),
+   failure simulation, personalized plan, and adaptive replanning.
+
+A sticky summary header shows the goal, effective gap count, path progress
+(`X / Y` and `%`), and AI status/mode, and updates after profile, gap, path,
+config, or AI changes. The header is enhanced by the pinned
+`@jsweb/ui@1.3.4` CDN script (loaded with `defer`) using reactive state;
+all capability panels remain vanilla HTML/CSS/JS. The app stays fully
+functional without the CDN.
+
+The UI is a light theme with semantic badges, a button hierarchy
+(primary/secondary/destructive/ghost), hover/press/focus states, restrained
+motion, reduced-motion support, and responsive layout. Keyboard-only
+operation is supported (tabs via Arrow/Home/End, visible focus ring), and
+busy/success/error feedback is shown via toasts.
+
+No API key is stored in HTML/JS, echoed in responses, or written to logs;
+agent config lives only in the git-ignored `data/` directory.
+
 ## Learning Path & Progress (B2)
 
 Once a goal is set, `GET /api/path` derives an ordered learning path from the
