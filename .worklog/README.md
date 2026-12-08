@@ -173,8 +173,8 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Choice:** Pathflow. Google Fonts + Material Symbols via CDN; heuristics for readiness/effort/phases/hours labeled “estimated”; summary moved from the top strip to the sidebar footer (goal, gap, readiness, path, AI). Light theme only; no fake persona.
 - **Why:** warmer and more modern/professional, a calmer single reading column, clearer hierarchy and states, while keeping the five capabilities and the zero-build vanilla UI. Trade-offs: network dependency for fonts/icons; some metrics are deterministic estimates rather than stored data; the narrower column uses less width.
 - **Agent's role:** the project author created the Stitch design and assets; the Architect mapped it to the app in `workflow/b4-demo-ready-ui/design/IMPLEMENTATION.md` and updated `DESIGN.md`.
-- **Commits:** 60d38e5 (first Pathflow commit carries `Decision: D13`).
-- **Looking back:** TBD.
+- **Commits:** `60d38e5` (first Pathflow commit carries `Decision: D13`); `d9e229e` (review fixes); `ec07387` (design fidelity, interactions, responsive).
+- **Looking back:** Pathflow is implemented with the 288px sidebar summary, real `@jsweb/ui` directives (no fallback), matched/partial/missing heuristics, a one-card profile with the add-skill combobox, a separate gap metric card, phased path, and a two-column AI Coach. The estimates are deterministic and labeled “estimated”. Process note: `0bb8260` and `d9e229e` have misleading subjects (D12/Quiet) but implement D13; history is preserved forward-only and future D13 work uses accurate subjects.
 
 ## Anything else
 
