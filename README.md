@@ -123,9 +123,10 @@ five core capabilities through four guided tabs:
 A sticky summary header shows the goal, effective gap count, path progress
 (`X / Y` and `%`), and AI status/mode, and updates after profile, gap, path,
 config, or AI changes. The header is enhanced by the pinned
-`@jsweb/ui@1.3.4` CDN script (loaded with `defer`) using reactive state;
-all capability panels remain vanilla HTML/CSS/JS. The app stays fully
-functional without the CDN.
+`@jsweb/ui@1.3.4` CDN script (loaded with `async`) using reactive state via
+`createScope`; all capability panels remain vanilla HTML/CSS/JS. The summary
+enhancement requires the CDN, but the capability panels start and work
+independently of it.
 
 The UI is a light theme with semantic badges, a button hierarchy
 (primary/secondary/destructive/ghost), hover/press/focus states, restrained
