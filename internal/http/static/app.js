@@ -766,6 +766,7 @@ async function suggestSkills() {
     const accept = document.createElement("button");
     accept.type = "button";
     accept.textContent = "Accept";
+    accept.className = "secondary";
     accept.onclick = () => {
       if (!goalTargets.includes(s.skill.id)) goalTargets.push(s.skill.id);
       renderGoalTargets();
@@ -775,6 +776,7 @@ async function suggestSkills() {
     const dismiss = document.createElement("button");
     dismiss.type = "button";
     dismiss.textContent = "Dismiss";
+    dismiss.className = "ghost";
     dismiss.onclick = () => li.remove();
     li.appendChild(dismiss);
     els.suggestList.appendChild(li);
@@ -803,6 +805,8 @@ async function explainAdaptation() {
   modeBadge(els.replanModeBadge, r.mode);
   els.replanFallbackReason.textContent = r.fallbackReason || "";
   els.replanFallbackReason.style.display = r.fallbackReason ? "inline" : "none";
+  lastAIMode = r.mode;
+  renderSummary();
   els.replanSummary.textContent = r.summary || "";
   els.replanImpact.textContent = r.impact || "";
   els.replanNextFocus.textContent = r.nextFocus || "";
