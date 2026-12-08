@@ -11,8 +11,7 @@ let planFingerprint = null;      // fingerprint of the last generated AI plan
 let simulateFailure = false;     // failure toggle (not persisted)
 let lastAIMode = null;           // last AI result mode: "ai" | "fallback" | null
 
-// @jsweb/ui reactive summary header (CDN, D11). Set to the scope instance once
-// the script loads; capability panels stay vanilla.
+// @jsweb/ui reactive summary strip (CDN, D11).
 let summaryScope = null;
 const summary = {
   goalText: "No goal set",
@@ -21,7 +20,7 @@ const summary = {
   progressValue: 0,
   aiText: "Not configured",
   openAISettings: function () {
-    switchTab(3); // AI Coach & Resilience tab (1-based)
+    switchStep(3); // AI Coach & Resilience step (1-based)
     const details = document.getElementById("ai-settings-details");
     if (details) details.open = true;
   },
@@ -31,17 +30,17 @@ const els = {
   feedback: document.getElementById("feedback"),
   taxSearch: document.getElementById("tax-search"),
   taxList: document.getElementById("tax-list"),
-  profileTable: document.getElementById("profile-table").querySelector("tbody"),
+  profileList: document.getElementById("profile-list"),
   emptyProfile: document.getElementById("empty-profile"),
-  addSkillSearch: document.getElementById("add-skill-search"),
-  addSkillBtn: document.getElementById("add-skill-btn"),
-  goalForm: document.getElementById("goal-form"),
   goalType: document.getElementById("goal-type"),
   goalDescription: document.getElementById("goal-description"),
   goalTargetSearch: document.getElementById("goal-target-search"),
   goalTargetAdd: document.getElementById("goal-target-add"),
   goalTargetAddSuggest: document.getElementById("agent-suggest-skills"),
   goalTargets: document.getElementById("goal-targets"),
+  goalTypeRole: document.getElementById("goal-type-role"),
+  goalTypeProject: document.getElementById("goal-type-project"),
+  goalTypeNewStack: document.getElementById("goal-type-new-stack"),
   gapEmpty: document.getElementById("gap-empty"),
   gapPanel: document.getElementById("gap-panel"),
   gapAutoCount: document.getElementById("gap-auto-count"),
@@ -50,14 +49,13 @@ const els = {
   gapAddSearch: document.getElementById("gap-add-search"),
   gapAddBtn: document.getElementById("gap-add-btn"),
   removedList: document.getElementById("removed-list"),
-  pathPanel: document.getElementById("path-panel"),
   pathState: document.getElementById("path-state"),
   adaptationBanner: document.getElementById("adaptation-banner"),
   pathSummary: document.getElementById("path-summary"),
   pathCompleted: document.getElementById("path-completed"),
   pathTotal: document.getElementById("path-total"),
   pathPercent: document.getElementById("path-percent"),
-  pathProgress: document.getElementById("path-progress"),
+  pathProgressFill: document.getElementById("path-progress-fill"),
   pathList: document.getElementById("path-list"),
   pathNext: document.getElementById("path-next"),
   // AI config
@@ -163,23 +161,37 @@ function renderTaxonomy() {
   let shown = 0;
   for (const s of taxonomy) {
     if (q && !s.name.toLowerCase().includes(q)) continue;
-    const li = document.createElement("li");
-    li.textContent = pathLabel(s.id) + "  ";
+    const row = document.createElement("div");
+    row.className = "skill-row";
+    row.setAttribute("data-skill", "");
+    const copy = document.createElement("div");
+    copy.className = "copy";
+    const strong = document.createElement("strong");
+    strong.textContent = s.name;
+    copy.appendChild(strong);
+    const span = document.createElement("span");
+    span.textContent = pathLabel(s.id);
+    copy.appendChild(span);
+    row.appendChild(copy);
+    const tag = document.createElement("span");
+    tag.className = "tag";
+    tag.textContent = (s.category || "");
+    row.appendChild(tag);
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.textContent = "Add";
-    btn.className = "secondary";
+    btn.textContent = "+";
+    btn.className = "add-btn";
     btn.setAttribute("aria-label", "Add " + s.name + " to profile");
     btn.onclick = () => withBusy(btn, "Adding…", () => addProfileSkill(s.id))();
-    li.appendChild(btn);
-    list.appendChild(li);
+    row.appendChild(btn);
+    list.appendChild(row);
     shown++;
   }
   if (shown === 0) {
-    const li = document.createElement("li");
-    li.textContent = "No matching skills.";
-    li.style.color = "#666";
-    list.appendChild(li);
+    const row = document.createElement("div");
+    row.className = "skill-row empty-rows";
+    row.textContent = "No matching skills.";
+    list.appendChild(row);
   }
 }
 
@@ -190,8 +202,7 @@ function addProfileSkill(id) {
 }
 
 function renderProfile() {
-  const tbody = els.profileTable;
-  tbody.innerHTML = "";
+  els.profileList.innerHTML = "";
   if (profile.skills.length === 0) {
     els.emptyProfile.style.display = "block";
   } else {
@@ -200,12 +211,16 @@ function renderProfile() {
   for (const sk of profile.skills) {
     const s = byId[sk.skillId];
     if (!s) continue;
-    const tr = document.createElement("tr");
-    const tdSkill = document.createElement("td");
-    tdSkill.textContent = pathLabel(s.id);
-    tr.appendChild(tdSkill);
-
-    const tdLevel = document.createElement("td");
+    const row = document.createElement("div");
+    row.className = "profile-row";
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = s.name;
+    row.appendChild(name);
+    const level = document.createElement("span");
+    level.className = "level";
+    level.textContent = sk.level + " · " + sk.years + " yrs";
+    row.appendChild(level);
     const sel = document.createElement("select");
     sel.setAttribute("aria-label", "Level for " + s.name);
     for (const lvl of ["Beginner", "Intermediate", "Advanced"]) {
@@ -216,61 +231,47 @@ function renderProfile() {
       sel.appendChild(o);
     }
     sel.onchange = () => { sk.level = sel.value; saveProfile(); };
-    tdLevel.appendChild(sel);
-    tr.appendChild(tdLevel);
-
-    const tdYears = document.createElement("td");
+    row.appendChild(sel);
     const inYears = document.createElement("input");
     inYears.type = "number";
     inYears.min = "0";
     inYears.value = sk.years;
     inYears.setAttribute("aria-label", "Years for " + s.name);
     inYears.onchange = () => { sk.years = Math.max(0, parseInt(inYears.value, 10) || 0); saveProfile(); };
-    tdYears.appendChild(inYears);
-    tr.appendChild(tdYears);
-
-    const tdNote = document.createElement("td");
+    row.appendChild(inYears);
     const inNote = document.createElement("input");
     inNote.type = "text";
     inNote.value = sk.note;
     inNote.setAttribute("aria-label", "Note for " + s.name);
     inNote.onchange = () => { sk.note = inNote.value; saveProfile(); };
-    tdNote.appendChild(inNote);
-    tr.appendChild(tdNote);
-
-    const tdRem = document.createElement("td");
+    row.appendChild(inNote);
     const btnRem = document.createElement("button");
     btnRem.type = "button";
-    btnRem.textContent = "Remove";
+    btnRem.textContent = "×";
+    btnRem.className = "ghost";
     btnRem.setAttribute("aria-label", "Remove " + s.name + " from profile");
     btnRem.onclick = () => {
       profile.skills = profile.skills.filter((x) => x.skillId !== sk.skillId);
       saveProfile();
     };
-    tdRem.appendChild(btnRem);
-    tr.appendChild(tdRem);
-
-    tbody.appendChild(tr);
+    row.appendChild(btnRem);
+    els.profileList.appendChild(row);
   }
-
-  const q = els.addSkillSearch.value.toLowerCase();
-  els.addSkillBtn.disabled = true;
-  els.addSkillBtn.textContent = "Add to profile";
 }
 
 function renderGoalTargets() {
   els.goalTargets.innerHTML = "";
   for (const id of goalTargets) {
-    const tag = document.createElement("span");
-    tag.className = "tag";
-    tag.textContent = pathLabel(id) + " ";
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.textContent = pathLabel(id) + " ";
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = "×";
     b.className = "ghost";
     b.onclick = (ev) => { ev.stopPropagation(); goalTargets = goalTargets.filter((x) => x !== id); renderGoalTargets(); };
-    tag.appendChild(b);
-    els.goalTargets.appendChild(tag);
+    chip.appendChild(b);
+    els.goalTargets.appendChild(chip);
   }
 }
 
@@ -292,6 +293,7 @@ async function loadState() {
     for (const id of profile.goal.targetSkills) goalTargets.push(id);
   }
   els.goalType.value = profile.goal ? profile.goal.type : "role";
+  updateSegmented(els.goalType.value);
   els.goalDescription.value = profile.goal ? profile.goal.description : "";
   renderGoalTargets();
   renderProfile();
@@ -302,6 +304,12 @@ async function loadState() {
   await loadPath();
   await loadAgentConfig();
   renderSummary();
+}
+
+function updateSegmented(type) {
+  els.goalTypeRole.classList.toggle("on", type === "role");
+  els.goalTypeProject.classList.toggle("on", type === "project");
+  els.goalTypeNewStack.classList.toggle("on", type === "new_stack");
 }
 
 async function loadAgentConfig() {
@@ -500,17 +508,14 @@ function renderPath() {
   const showSummary = state === "in_progress" || state === "complete";
   if (showSummary) {
     els.pathSummary.style.display = "block";
-    els.pathProgress.style.display = "block";
+    els.pathProgressFill.style.width = (path.percent || 0) + "%";
     els.pathCompleted.textContent = "Completed: " + path.completedCount;
     els.pathTotal.textContent = "Total: " + path.totalCount;
     els.pathPercent.textContent = "Progress: " + path.percent + "%";
-    els.pathProgress.value = path.percent;
-    els.pathProgress.max = 100;
     renderPathSteps();
     els.pathNext.textContent = nextStepLabel();
   } else {
     els.pathSummary.style.display = "none";
-    els.pathProgress.style.display = "none";
     els.pathList.innerHTML = "";
     els.pathNext.textContent = "";
   }
@@ -826,7 +831,7 @@ function checkPlanOutdated() {
   }).catch(() => {});
 }
 
-// ===== Summary header =====
+// ===== Summary strip =====
 
 function renderSummary() {
   const hasGoal = profile.goal != null;
@@ -851,9 +856,6 @@ function renderSummary() {
   if (lastAIMode) {
     summary.aiText += " · " + (lastAIMode === "ai" ? "AI-Enhanced" : "Deterministic Fallback");
   }
-
-  // Mutating the reactive summary triggers @jsweb/ui DOM updates when the CDN
-  // scope is active. Otherwise the values are read directly by the scope.
 }
 
 function initSummaryScope() {
@@ -872,7 +874,7 @@ function initSummaryScope() {
     aiText: summary.aiText,
     openAISettings: summary.openAISettings,
   });
-  summaryScope = createScope("#summary-header", reactiveSummary);
+  summaryScope = createScope("#summary-strip", reactiveSummary);
   // Keep the reactive copy in sync with the plain summary on each render.
   const _render = renderSummary;
   renderSummary = function () {
@@ -911,57 +913,59 @@ function withBusy(button, label, fn) {
   };
 }
 
-// ===== Tab controller =====
+// ===== Step controller =====
 
-const tabs = [
-  { id: "tab-1", panel: "tab-panel-1" },
-  { id: "tab-2", panel: "tab-panel-2" },
-  { id: "tab-3", panel: "tab-panel-3" },
-  { id: "tab-4", panel: "tab-panel-4" },
+const steps = [
+  { id: "step-1", panel: "panel-1" },
+  { id: "step-2", panel: "panel-2" },
+  { id: "step-3", panel: "panel-3" },
+  { id: "step-4", panel: "panel-4" },
 ];
-let activeTabIndex = 0;
+let activeStepIndex = 0;
 
-function getTabEl(i) { return document.getElementById(tabs[i].id); }
-function getPanelEl(i) { return document.getElementById(tabs[i].panel); }
+function getStepEl(i) { return document.getElementById(steps[i].id); }
+function getPanelEl(i) { return document.getElementById(steps[i].panel); }
 
-function switchTab(index) {
-  if (index < 0 || index >= tabs.length || index === activeTabIndex) return;
-  const prev = getTabEl(activeTabIndex);
-  const next = getTabEl(index);
-  prev.setAttribute("aria-selected", "false");
+function switchStep(index) {
+  if (index < 0 || index >= steps.length || index === activeStepIndex) return;
+  const prev = getStepEl(activeStepIndex);
+  const nextEl = getStepEl(index);
+  prev.removeAttribute("aria-current");
   prev.setAttribute("tabindex", "-1");
-  getPanelEl(activeTabIndex).hidden = true;
-  next.setAttribute("aria-selected", "true");
-  next.setAttribute("tabindex", "0");
-  getPanelEl(index).hidden = false;
-  next.focus({ preventScroll: true });
-  activeTabIndex = index;
+  getPanelEl(activeStepIndex).classList.add("hidden");
+  nextEl.setAttribute("aria-current", "step");
+  nextEl.setAttribute("tabindex", "0");
+  getPanelEl(index).classList.remove("hidden");
+  nextEl.focus({ preventScroll: true });
+  activeStepIndex = index;
 }
 
-function initTabs() {
-  const tablist = document.querySelector('ul[role="tablist"]');
-  if (!tablist) return;
+function initSteps() {
+  const rail = document.querySelector('.step-rail');
+  if (!rail) return;
 
-  tablist.addEventListener("click", (ev) => {
-    const btn = ev.target.closest('button[role="tab"]');
+  rail.addEventListener("click", (ev) => {
+    const btn = ev.target.closest('button.step');
     if (!btn) return;
-    const idx = tabs.findIndex((t) => t.id === btn.id);
-    if (idx !== -1) switchTab(idx);
+    const idx = steps.findIndex((s) => s.id === btn.id);
+    if (idx !== -1) switchStep(idx);
   });
 
-  tablist.addEventListener("keydown", (ev) => {
-    const btn = ev.target.closest('button[role="tab"]');
+  rail.addEventListener("keydown", (ev) => {
+    const btn = ev.target.closest('button.step');
     if (!btn) return;
-    const idx = tabs.findIndex((t) => t.id === btn.id);
+    const idx = steps.findIndex((s) => s.id === btn.id);
     let next = idx;
     switch (ev.key) {
-      case "ArrowRight": next = (idx + 1) % tabs.length; ev.preventDefault(); break;
-      case "ArrowLeft": next = (idx - 1 + tabs.length) % tabs.length; ev.preventDefault(); break;
+      case "ArrowRight":
+      case "ArrowDown": next = (idx + 1) % steps.length; ev.preventDefault(); break;
+      case "ArrowLeft":
+      case "ArrowUp": next = (idx - 1 + steps.length) % steps.length; ev.preventDefault(); break;
       case "Home": next = 0; ev.preventDefault(); break;
-      case "End": next = tabs.length - 1; ev.preventDefault(); break;
+      case "End": next = steps.length - 1; ev.preventDefault(); break;
       default: return;
     }
-    switchTab(next);
+    switchStep(next);
   });
 }
 
@@ -969,23 +973,6 @@ function initTabs() {
 
 function wireEvents() {
   els.taxSearch.addEventListener("input", renderTaxonomy);
-  els.addSkillSearch.addEventListener("input", () => {
-    const hasMatch = taxonomy.some((s) => s.name.toLowerCase().includes(els.addSkillSearch.value.toLowerCase()));
-    els.addSkillBtn.disabled = !hasMatch || profile.skills.some((sk) => sk.skillId === skillIdFromSearch());
-  });
-  els.addSkillBtn.addEventListener("click", () => {
-    const id = skillIdFromSearch();
-    if (id != null) addProfileSkill(id);
-  });
-
-  function skillIdFromSearch() {
-    const q = els.addSkillSearch.value.trim().toLowerCase();
-    for (const s of taxonomy) {
-      if (s.name.toLowerCase() === q) return s.id;
-    }
-    return null;
-  }
-
   els.goalTargetAdd.addEventListener("click", () => {
     const q = els.goalTargetSearch.value.trim().toLowerCase();
     for (const s of taxonomy) {
@@ -1000,18 +987,32 @@ function wireEvents() {
   });
   els.goalTargetSearch.addEventListener("keypress", (e) => { if (e.key === "Enter") els.goalTargetAdd.click(); });
 
-  els.goalType.addEventListener("change", () => { if (profile.goal) profile.goal.type = els.goalType.value; });
+  els.goalTypeRole.addEventListener("click", () => { setGoalType("role"); });
+  els.goalTypeProject.addEventListener("click", () => { setGoalType("project"); });
+  els.goalTypeNewStack.addEventListener("click", () => { setGoalType("new_stack"); });
+
+  function setGoalType(type) {
+    if (profile.goal) profile.goal.type = type;
+    els.goalType.value = type;
+    updateSegmented(type);
+  }
+
   els.goalDescription.addEventListener("input", () => { if (profile.goal) profile.goal.description = els.goalDescription.value; });
 
-  els.goalForm.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const type = els.goalType.value;
-    const description = els.goalDescription.value.trim();
-    if (!description) { showFeedback("error", "Goal description is required"); return; }
-    profile.goal = { type, description, targetSkills: goalTargets.slice() };
-    const submitBtn = els.goalForm.querySelector('button[type="submit"]');
-    return withBusy(submitBtn, "Saving…", saveProfile)();
-  });
+  const goalFormSubmit = document.getElementById("goal-form-submit");
+  if (goalFormSubmit) {
+    goalFormSubmit.addEventListener("click", (e) => {
+      e.preventDefault();
+      const type = els.goalType.value;
+      const description = els.goalDescription.value.trim();
+      if (!description) { showFeedback("error", "Goal description is required"); return; }
+      if (!profile.goal) profile.goal = { type, description, targetSkills: [] };
+      profile.goal.type = type;
+      profile.goal.description = description;
+      profile.goal.targetSkills = goalTargets.slice();
+      return withBusy(goalFormSubmit, "Saving…", saveProfile)();
+    });
+  }
 
   els.gapAddBtn.addEventListener("click", () => {
     const q = els.gapAddSearch.value.trim().toLowerCase();
@@ -1051,14 +1052,14 @@ function wireEvents() {
   els.agentExplainAdaptation.addEventListener("click", withBusy(els.agentExplainAdaptation, "Explaining…", explainAdaptation));
   els.replanRetry.addEventListener("click", withBusy(els.replanRetry, "Retrying…", explainAdaptation));
 
-  // Tab controller + summary AI-settings shortcut
-  initTabs();
+  // Step controller + summary AI-settings shortcut
+  initSteps();
   const aiSettingsBtn = document.getElementById("summary-ai-settings");
   if (aiSettingsBtn) {
     aiSettingsBtn.addEventListener("click", () => { summary.openAISettings(); });
   }
 }
 
-// Wire up all event listeners (tabs, forms, AI actions) and load state.
+// Wire up all event listeners (steps, forms, AI actions) and load state.
 wireEvents();
 loadState().catch((err) => { showFeedback("error", "Startup failed: " + (err.message || err)); });
