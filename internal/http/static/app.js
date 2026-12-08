@@ -30,6 +30,8 @@ const summary = {
 
 const els = {
   feedback: document.getElementById("feedback"),
+  addSkillSearch: document.getElementById("add-skill-search"),
+  addSkillBtn: document.getElementById("add-skill-btn"),
   taxSearch: document.getElementById("tax-search"),
   taxList: document.getElementById("tax-list"),
   taxBrowseAll: document.getElementById("tax-browse-all"),
@@ -60,6 +62,7 @@ const els = {
   gapAddBtn: document.getElementById("gap-add-btn"),
   removedList: document.getElementById("removed-list"),
   pathState: document.getElementById("path-state"),
+  pathPanel: document.getElementById("path-panel"),
   adaptationBanner: document.getElementById("adaptation-banner"),
   pathChip: document.getElementById("path-chip"),
   phases: document.getElementById("phases"),
@@ -238,6 +241,7 @@ function renderProfile() {
   } else {
     els.emptyProfile.style.display = "none";
   }
+  if (els.taxPill) els.taxPill.textContent = profile.skills.length + " skills";
   for (const sk of profile.skills) {
     const s = byId[sk.skillId];
     if (!s) continue;
@@ -248,7 +252,7 @@ function renderProfile() {
     const line1 = document.createElement("div");
     line1.className = "profile-line profile-line-1";
     const icon = document.createElement("span");
-    icon.className = "status-icon " + st.cls;
+    icon.className = "status-icon " + st.cls + " material-symbols-outlined";
     icon.textContent = st.char;
     line1.appendChild(icon);
     const name = document.createElement("span");
@@ -490,16 +494,17 @@ function renderGap() {
 }
 
 function renderGapMatrix() {
+  const targets = profile.goal ? profile.goal.targetSkills : [];
+  const targetsIds = new Set(targets);
   const eff = gap.effective;
-  const total = gap.targets ? gap.targets.length : eff.length;
   let matched = 0, partial = 0, missing = 0;
-  for (const s of eff) {
-    const sk = profile.skills.find((p) => p.skillId === s.id);
+  for (const id of targets) {
+    const sk = profile.skills.find((p) => p.skillId === id);
     if (!sk) { missing++; continue; }
     if (sk.level === "Beginner") partial++;
     else matched++;
   }
-  const readiness = total === 0 ? 0 : Math.round(matched / total * 100);
+  const readiness = targets.length === 0 ? 0 : Math.round(matched / targets.length * 100);
   const hours = estimateHours(eff);
   const weeks = Math.ceil(hours / 4);
 
@@ -509,16 +514,22 @@ function renderGapMatrix() {
   els.gapEffort.textContent = hours + "h";
   els.gapEffortDetail.textContent = "~" + weeks + " weeks at 4h/wk";
 
-  // Filter chips counts
-  els.gapFilterAll.textContent = "All (" + eff.length + ")";
+  els.gapFilterAll.textContent = "All (" + targets.length + ")";
   els.gapFilterMissing.textContent = "Missing (" + missing + ")";
   els.gapFilterMatched.textContent = "Matched (" + matched + ")";
+
+  // Build union of targets + effective gap, deduped by id
+  const unionMap = new Map();
+  for (const id of targets) unionMap.set(id, byId[id] || { id, name: id });
+  for (const s of gap.effective) {
+    if (!unionMap.has(s.id)) unionMap.set(s.id, s);
+  }
 
   els.matrixBody.innerHTML = "";
   const activeFilter = document.querySelector('#gap-filter-all.on') ? 'all' :
                  document.querySelector('#gap-filter-missing.on') ? 'missing' : 'matched';
-  for (const s of eff) {
-    const sk = profile.skills.find((p) => p.skillId === s.id);
+  for (const [id, s] of unionMap) {
+    const sk = profile.skills.find((p) => p.skillId === id);
     const isMissing = !sk;
     const isPartial = sk && sk.level === "Beginner";
     const isMatched = sk && sk.level !== "Beginner";
@@ -526,7 +537,6 @@ function renderGapMatrix() {
     if (activeFilter === 'missing') show = isMissing;
     else if (activeFilter === 'matched') show = isMatched;
     else if (activeFilter === 'partial') show = isPartial;
-    // 'all' shows everything
     if (!show) continue;
     const status = !sk ? "missing" : (sk.level === "Beginner" ? "partial" : "matched");
     const row = document.createElement("tr");
@@ -598,7 +608,7 @@ function renderPath() {
 
   const showSummary = state === "in_progress" || state === "complete";
   if (showSummary) {
-    els.pathChip.textContent = path.completedCount + " of " + path.totalCount + " steps · " + path.percent + "% ready";
+    els.pathChip.textContent = path.completedCount + " of " + path.totalCount + " steps · " + path.percent + "%";
     renderPathPhases();
   } else {
     els.pathChip.textContent = "";
@@ -640,7 +650,7 @@ function renderPathPhases() {
     const phaseEl = document.createElement("div");
     phaseEl.className = "phase";
     phaseEl.innerHTML =
-      '<div class="phase-head"><span class="phase-title">Phase ' + phaseNum + ' · ' + root + '</span><span class="phase-weeks">Weeks ' + (weeksStart + 1) + '–' + weeksEnd + ' (est.)</span></div>' +
+      '<div class="phase-head"><span class="phase-title">Phase ' + phaseNum + ' · ' + root + '</span><span class="phase-weeks">Weeks ' + (weeksStart + 1) + '–' + weeksEnd + '</span></div>' +
       '<ul class="phase-steps"></ul>';
     const listEl = phaseEl.querySelector(".phase-steps");
     for (const s of phaseSteps) {
@@ -684,9 +694,7 @@ function renderPathPhases() {
       startBtn.className = "start-btn";
       startBtn.onclick = () => startModule(s);
       li.appendChild(startBtn);
-      listEl.appendChild(li);
 
-      // Expanded detail (shown when "started")
       const detail = document.createElement("div");
       detail.className = "step-detail";
       detail.innerHTML =
@@ -706,6 +714,8 @@ function renderPathPhases() {
       mcBtn.onclick = (function (id, completed) {
         return () => withBusy(mcBtn, completed ? "Updating…" : "Completing…", () => updateStep(id, !completed, noteInp.value))();
       })(s.skill.id, completed);
+
+      listEl.appendChild(li);
     }
     els.phases.appendChild(phaseEl);
     phaseNum++;
@@ -713,9 +723,6 @@ function renderPathPhases() {
 }
 
 function startModule(s) {
-  // "Start module" just reveals the expanded detail for the step (no backend call)
-  // The detail is already rendered; this could scroll into view or mark as started.
-  // We treat it as the user beginning work on the step.
   showFeedback("success", "Started " + s.skill.name);
 }
 async function updateStep(id, completed, note) {
@@ -827,6 +834,7 @@ async function restoreRemoved(id) {
   await saveOverrides(profile.gapOverrides.added, nextRemoved);
   showFeedback("success", "Restored " + pathLabel(id));
 }
+
 // ===== AI agent helpers =====
 
 function modeBadge(el, mode) {
@@ -968,17 +976,17 @@ function renderSummary() {
   summary.goalText = hasGoal
     ? (profile.goal.description || "") + " (" + profile.goal.type + ")"
     : "No goal set";
-  const effCount = gap.effective ? gap.effective.length : 0;
-  const total = gap.targets ? gap.targets.length : effCount;
+  const targets = profile.goal ? profile.goal.targetSkills : [];
   let matched = 0;
-  for (const s of effCount > 0 ? gap.effective : []) {
-    const sk = profile.skills.find((p) => p.skillId === s.id);
+  for (const id of targets) {
+    const sk = profile.skills.find((p) => p.skillId === id);
     if (sk && sk.level !== "Beginner") matched++;
   }
+  const total = targets.length;
   const readiness = total === 0 ? 0 : Math.round(matched / total * 100);
   summary.readinessText = readiness + "% ready";
   summary.readinessValue = readiness;
-  summary.gapText = effCount + " missing";
+  summary.gapText = gap.effective.length + " missing";
   let completed = 0, totalSteps = 0, pct = 0;
   if (path) {
     completed = path.completedCount || 0;
@@ -994,31 +1002,14 @@ function renderSummary() {
   if (lastAIMode) {
     summary.aiText += " · " + (lastAIMode === "ai" ? "AI-Enhanced" : "Deterministic Fallback");
   }
-  // Direct DOM updates so the sidebar summary reflects current state even when
-  // the @jsweb/ui CDN scope is unavailable. When the CDN loads,
-  // initSummaryScope() also drives the reactive scope.
-  const sg = document.getElementById("sidebar-goal");
-  if (sg) sg.textContent = summary.goalText;
-  const sr = document.getElementById("sidebar-readiness");
-  if (sr) sr.textContent = summary.readinessText;
-  const sf = document.getElementById("sidebar-progress-fill");
-  if (sf) sf.style.width = summary.progressValue + "%";
-  const sg2 = document.getElementById("sidebar-gap");
-  if (sg2) sg2.textContent = summary.gapText;
-  const sp = document.getElementById("sidebar-path");
-  if (sp) sp.textContent = summary.progressText;
-  const sa = document.getElementById("sidebar-ai");
-  if (sa) sa.textContent = summary.aiText;
+  // The sidebar summary is driven entirely by @jsweb/ui :text/:style directives
+  // bound to this reactive scope. No direct DOM writes here.
 }
 
 function initSummaryScope() {
-  // Double-init guard: the async CDN onload hook may call this after app.js
-  // already initialized the scope.
   if (summaryScope) return;
   if (!(window.jsweb && window.jsweb.ui)) return;
   const { reactive, createScope } = window.jsweb.ui;
-  // Wrap the plain summary object so property mutations are reflected in the
-  // sidebar summary via :text/:style directives.
   const reactiveSummary = reactive({
     goalText: summary.goalText,
     readinessText: summary.readinessText,
@@ -1030,7 +1021,6 @@ function initSummaryScope() {
     openAISettings: summary.openAISettings,
   });
   summaryScope = createScope("#sidebar-summary", reactiveSummary);
-  // Keep the reactive copy in sync with the plain summary on each render.
   const _render = renderSummary;
   renderSummary = function () {
     _render();
@@ -1044,8 +1034,6 @@ function initSummaryScope() {
   };
 }
 
-// Exposed for the async CDN <script onload> hook so the summary initializes
-// once the CDN is ready, without blocking app.js or the capability panels.
 window.__initSummary = function () {
   initSummaryScope();
   renderSummary();
@@ -1069,7 +1057,6 @@ function withBusy(button, label, fn) {
     }
   };
 }
-
 // ===== Step controller =====
 
 const steps = [
@@ -1140,6 +1127,7 @@ function initSteps() {
     switchStep(next);
   });
 }
+
 // ===== event wiring ====
 
 function wireEvents() {
@@ -1147,6 +1135,19 @@ function wireEvents() {
   els.taxBrowseAll.addEventListener("click", () => {
     els.taxSearch.value = "";
     els.taxSearch.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  els.addSkillBtn.addEventListener("click", () => {
+    const q = els.addSkillSearch.value.trim().toLowerCase();
+    for (const s of taxonomy) {
+      if (s.name.toLowerCase() === q) {
+        if (!profile.skills.some((sk) => sk.skillId === s.id)) {
+          return withBusy(els.addSkillBtn, "Adding…", () => addProfileSkill(s.id))();
+        }
+        showFeedback("error", s.name + " is already in your profile");
+      }
+    }
+    showFeedback("error", "Unknown skill: " + els.addSkillSearch.value);
   });
 
   els.goalTargetAdd.addEventListener("click", () => {
