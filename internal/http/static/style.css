@@ -71,6 +71,11 @@ body {
   }
 }
 
+/* Global hidden state (suggestions, results, disclosures, editors). */
+.hidden {
+  display: none !important;
+}
+
 /* Skip link */
 .skip-link {
   position: absolute;
@@ -157,6 +162,74 @@ body {
   gap: 6px;
   margin-bottom: 24px;
 }
+.rail-foot {
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rail-foot-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rail-foot-label {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.rail-foot-value {
+  font-size: 12px;
+  color: var(--text);
+  text-align: right;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rail-foot-value.accent {
+  color: var(--accent);
+  font-weight: 600;
+}
+.rail-foot-progress {
+  margin: 2px 0 4px;
+}
+.rail-foot-bar {
+  height: 6px;
+  background: var(--surface-3);
+  border-radius: 9999px;
+  overflow: hidden;
+}
+.rail-foot-bar-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 9999px;
+  transition: width var(--transition-state);
+}
+.rail-foot-btn {
+  margin-top: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rail-foot-btn:hover {
+  background: var(--surface-3);
+}
+.rail-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 24px;
+}
 
 .step {
   display: flex;
@@ -217,24 +290,28 @@ body {
   .step-rail {
     position: static;
     height: auto;
-    flex-direction: row;
-    align-items: center;
+    flex-direction: column;
+    align-items: stretch;
     gap: 12px;
-    overflow-x: auto;
+    overflow: visible;
     padding: 14px;
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
-  .step-rail nav {
+  .rail-steps {
     flex-direction: row;
     gap: 8px;
-    flex-shrink: 0;
+    overflow-x: auto;
     margin-bottom: 0;
+    padding-bottom: 4px;
+  }
+  .rail-steps .step {
+    flex-shrink: 0;
   }
   .rail-foot {
-    margin-top: 0;
-    border-top: 0;
-    padding-top: 0;
+    margin-top: 4px;
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
     flex-shrink: 0;
   }
   .step-text .step-desc {
@@ -297,6 +374,19 @@ body {
 /* ---------- Panels (one visible at a time) ---------- */
 .panel {
   outline: none;
+  max-width: var(--canvas-max);
+  margin: 0 auto;
+}
+.card-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .card-grid {
+    grid-template-columns: 1fr;
+  }
 }
 .panel.hidden {
   display: none !important;
@@ -508,7 +598,7 @@ input::placeholder {
   gap: 8px;
 }
 .profile-line-1 {
-  justify-content: space-between;
+  justify-content: flex-start;
 }
 .profile-line-2 {
   margin-top: 8px;
@@ -516,11 +606,32 @@ input::placeholder {
 .profile-row .name {
   font-weight: 600;
   min-width: 0;
+  flex: 1;
 }
 .profile-row .level-text {
   color: var(--muted);
   font-size: 11.5px;
   white-space: nowrap;
+}
+.level-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: var(--surface-3);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.level-pill.warning,
+.level-pill.partial {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.level-pill.success {
+  background: var(--success-soft);
+  color: var(--success);
 }
 .profile-row .profile-line-2 select {
   flex: 0 0 150px;
@@ -531,6 +642,56 @@ input::placeholder {
 .profile-row .profile-line-2 input[type="text"] {
   flex: 1;
   min-width: 0;
+}
+.row-expand {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+}
+.row-expand:hover {
+  color: var(--text);
+  background: var(--surface-3);
+}
+.row-expand .material-symbols-outlined {
+  font-size: 18px;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.matrix-icon {
+  font-size: 18px;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+.matrix-icon.missing {
+  color: var(--danger);
+}
+.matrix-icon.partial {
+  color: var(--warning);
+}
+.matrix-icon.matched {
+  color: var(--success);
+}
+.row-remove {
+  font-size: 11px;
+  padding: 4px 8px;
+  color: var(--muted);
+}
+#tax-browse {
+  margin-top: 8px;
 }
 .empty {
   color: var(--muted);
@@ -569,6 +730,20 @@ input::placeholder {
   align-items: center;
   flex-wrap: wrap;
   margin-top: 6px;
+}
+.add-skill-row {
+  flex-wrap: nowrap;
+}
+.add-skill-row input {
+  flex: 1;
+  min-width: 0;
+}
+.btn-row {
+  flex-direction: row;
+  gap: 8px;
+}
+.btn-row .btn {
+  flex: 1;
 }
 .chips {
   display: flex;
@@ -930,11 +1105,30 @@ button.ghost:hover,
 .path-step {
   list-style: none;
   border-bottom: 1px solid var(--line);
-  padding: 10px 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  background: var(--surface);
+}
+.path-main {
   display: flex;
   align-items: center;
-  gap: 10px;
-  background: var(--surface);
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+}
+.path-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.path-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 .path-step.next {
   border-left: 3px solid var(--accent);
@@ -949,13 +1143,29 @@ button.ghost:hover,
 }
 .path-label {
   font-weight: 600;
-  flex: 1;
   min-width: 0;
   color: var(--text);
+  display: block;
 }
 .path-meta {
   font-size: 11.5px;
   color: var(--muted);
+  display: block;
+}
+.step-detail {
+  flex-basis: 100%;
+  margin-top: 8px;
+}
+.step-detail-inner {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.step-detail .path-note-input {
+  flex: 1;
+}
+.start-btn {
+  white-space: nowrap;
 }
 .path-tag {
   font-family: var(--font-mono);

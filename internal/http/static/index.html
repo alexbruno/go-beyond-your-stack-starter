@@ -28,6 +28,7 @@
         <span class="rail-mark">P</span>
         <div class="rail-name"><span class="rail-name-main">Pathflow</span><span class="rail-name-sub">Learning workspace</span></div>
       </div>
+      <div class="rail-steps">
       <button class="step step-active" id="step-1" aria-current="step" aria-controls="panel-1" tabindex="0">
         <span class="step-num">01</span>
         <div class="step-text"><strong>Profile &amp; Goal</strong><span class="step-desc">Skills and target</span></div>
@@ -44,6 +45,7 @@
         <span class="step-num">04</span>
         <div class="step-text"><strong>AI Coach</strong><span class="step-desc">Plan and fallback</span></div>
       </button>
+      </div>
       <!-- Sidebar summary footer (always visible), @jsweb/ui reactive scope. -->
       <footer class="rail-foot" id="sidebar-summary">
         <div class="rail-foot-row">
@@ -96,13 +98,24 @@
 
             <div class="control-group">
               <label for="add-skill-search">Add a current skill</label>
-              <div class="target-row">
+              <div class="target-row add-skill-row">
                 <input type="search" id="add-skill-search" placeholder="Add a current skill" aria-label="Current skill to add">
                 <button id="add-skill-btn" class="btn secondary">Add skill</button>
               </div>
-              <p class="hint" id="tax-browse-hint" style="display:none"><button id="tax-browse-all" class="btn ghost">Browse all skills</button></p>
+              <p class="hint"><button id="tax-browse-all" class="btn ghost" aria-expanded="false" aria-controls="tax-browse">Browse all skills</button></p>
+              <div id="tax-browse" class="hidden">
+                <input type="search" id="tax-search" placeholder="Search skills, paths, or categories…" aria-label="Search skills">
+                <div id="tax-list" role="list"></div>
+              </div>
             </div>
 
+            <p class="section-label">Goal</p>
+            <div class="segmented" role="group" aria-label="Goal type">
+              <button type="button" class="seg on" id="goal-type-role">Role</button>
+              <button type="button" class="seg" id="goal-type-project">Project</button>
+              <button type="button" class="seg" id="goal-type-new-stack">New Stack</button>
+              <input type="hidden" id="goal-type" name="type" value="role">
+            </div>
             <div class="control-group">
               <label for="goal-description">Description</label>
               <input type="text" id="goal-description" name="description" placeholder="e.g. Go backend" aria-label="Goal description">
@@ -135,26 +148,16 @@
             </section>
           </section>
 
-          <section class="card">
-            <div class="card-head"><div><h2 class="card-title">Taxonomy</h2><p class="card-desc">Search, browse, and add skills to your profile.</p></div></div>
-            <div class="control-group">
-              <label for="tax-search">Search taxonomy</label>
-              <input type="search" id="tax-search" placeholder="Search skills, paths, or categories…" aria-label="Search skills">
-            </div>
-            <div id="tax-list" role="list"></div>
-            <p class="hint" id="tax-browse-hint" style="display:none"><button id="tax-browse-all" class="btn ghost">Browse all skills</button></p>
-          </section>
         </section>
 
         <!-- Panel 2: Gap Analysis -->
         <section class="panel hidden" id="panel-2" aria-labelledby="step-2" tabindex="0">
-          <section class="card metric-card">
-            <div class="card-head"><div><h2 class="card-title">Gap Analysis</h2><p class="card-desc">Skills missing to reach your goal.</p></div></div>
+          <section class="card metric-card" id="gap-metric-card">
             <div class="metric-strip">
               <div class="metric-cell">
                 <span class="metric-label">Goal readiness</span>
                 <span class="metric-value mono" id="gap-readiness">0%</span>
-                <span class="metric-sub">0 of 0 matched</span>
+                <span class="metric-sub" id="gap-readiness-sub">0 of 0 matched</span>
               </div>
               <div class="metric-cell">
                 <span class="metric-label">Missing skills</span>
@@ -167,9 +170,11 @@
                 <span class="metric-sub" id="gap-effort-detail">&sim;0 weeks at 4h/wk</span>
               </div>
             </div>
+          </section>
+          <section class="card">
+            <div class="card-head"><div><h2 class="card-title">Required skill matrix</h2><p class="card-desc">Compared against your goal target.</p></div></div>
             <p id="gap-empty" class="empty">Set a goal to see which skills are missing.</p>
             <div id="gap-panel" class="hidden">
-              <p class="section-label">Required skill matrix</p>
               <div class="filter-chips">
                 <button class="chip on" id="gap-filter-all">All (0)</button>
                 <button class="chip" id="gap-filter-missing">Missing (0)</button>
@@ -177,12 +182,12 @@
               </div>
               <table id="matrix-table" role="table">
                 <thead>
-                  <tr><th scope="col">Skill</th><th scope="col">Current &rarr; Target</th><th scope="col">Status</th></tr>
+                  <tr><th scope="col">Skill</th><th scope="col">Current &rarr; Target</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
                 </thead>
                 <tbody id="matrix-body"></tbody>
               </table>
               <p class="section-label">Add to gap</p>
-              <div class="control-group">
+              <div class="target-row add-skill-row">
                 <input type="search" id="gap-add-search" placeholder="Add a skill to the gap" aria-label="Gap skill to add">
                 <button id="gap-add-btn" class="btn secondary">Add to gap</button>
               </div>
@@ -198,7 +203,7 @@
         </section>
 
         <!-- Panel 3: Learning Path & Progress -->
-        <section class="panel hidden" id="panel-3" aria-labelledby="step-3" tabindex="0" id="path-panel">
+        <section class="panel hidden" id="panel-3" aria-labelledby="step-3" tabindex="0">
           <section class="card">
             <div class="card-head"><div><h2 class="card-title">Learning Path</h2><p class="card-desc">Ordered steps, progress, and what comes next.</p></div></div>
             <p id="path-state" class="hint"></p>
@@ -211,8 +216,7 @@
         <!-- Panel 4: AI Coach & Resilience -->
         <section class="panel hidden" id="panel-4" aria-labelledby="step-4" tabindex="0">
           <section class="card">
-            <div class="card-head"><div><h2 class="card-title">AI Agent Configuration</h2><p class="card-desc">Configure your LLM provider. Keys are never saved in browser state.</p></div></div>
-            <p id="ai-config-status" class="status"></p>
+            <div class="card-head"><div><h2 class="card-title">AI Agent Configuration</h2><p class="card-desc">Configure your LLM provider. Keys are never saved in browser state.</p></div><span id="ai-config-status" class="status pill mono">Not configured</span></div>
             <form id="agent-config-form" novalidate>
               <div class="control-group">
                 <label for="agent-provider">Provider</label>
@@ -235,7 +239,7 @@
               <div class="control-group">
                 <button id="agent-richer-btn" class="btn secondary">Use richer model</button>
               </div>
-              <div class="control-group">
+              <div class="control-group btn-row">
                 <button id="agent-save-btn" class="btn primary">Save config</button>
                 <button id="agent-clear-btn" class="btn destructive">Clear config</button>
               </div>

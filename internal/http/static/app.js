@@ -35,7 +35,7 @@ const els = {
   taxSearch: document.getElementById("tax-search"),
   taxList: document.getElementById("tax-list"),
   taxBrowseAll: document.getElementById("tax-browse-all"),
-  taxBrowseHint: document.getElementById("tax-browse-hint"),
+  taxPill: document.getElementById("tax-pill"),
   profileList: document.getElementById("profile-list"),
   emptyProfile: document.getElementById("empty-profile"),
   goalType: document.getElementById("goal-type"),
@@ -50,6 +50,8 @@ const els = {
   gapEmpty: document.getElementById("gap-empty"),
   gapPanel: document.getElementById("gap-panel"),
   gapReadiness: document.getElementById("gap-readiness"),
+  gapReadinessSub: document.getElementById("gap-readiness-sub"),
+  gapMetricCard: document.getElementById("gap-metric-card"),
   gapMissing: document.getElementById("gap-missing"),
   gapMissingDetail: document.getElementById("gap-missing-detail"),
   gapEffort: document.getElementById("gap-effort"),
@@ -62,7 +64,6 @@ const els = {
   gapAddBtn: document.getElementById("gap-add-btn"),
   removedList: document.getElementById("removed-list"),
   pathState: document.getElementById("path-state"),
-  pathPanel: document.getElementById("path-panel"),
   adaptationBanner: document.getElementById("adaptation-banner"),
   pathChip: document.getElementById("path-chip"),
   phases: document.getElementById("phases"),
@@ -210,7 +211,6 @@ function renderTaxonomy() {
     row.textContent = "No matching skills.";
     list.appendChild(row);
   }
-  if (els.taxBrowseHint) els.taxBrowseHint.style.display = shown ? "none" : "block";
 }
 
 function addProfileSkill(id) {
@@ -229,8 +229,6 @@ function skillLevelPill(sk) {
   const lvl = sk.level;
   let cls = "level-pill";
   if (lvl === "Beginner") cls += " warning";
-  else if (lvl === "Intermediate") cls += " partial";
-  else cls += " success";
   return '<span class="' + cls + '">' + sk.level + '</span>';
 }
 
@@ -272,10 +270,9 @@ function renderProfile() {
       saveProfile();
     };
     line1.appendChild(btnRem);
-    row.appendChild(line1);
 
     const line2 = document.createElement("div");
-    line2.className = "profile-line profile-line-2";
+    line2.className = "profile-line profile-line-2 hidden";
     const sel = document.createElement("select");
     sel.setAttribute("aria-label", "Level for " + s.name);
     for (const lvl of ["Beginner", "Intermediate", "Advanced"]) {
@@ -297,9 +294,25 @@ function renderProfile() {
     const inNote = document.createElement("input");
     inNote.type = "text";
     inNote.value = sk.note;
+    inNote.placeholder = "Note…";
     inNote.setAttribute("aria-label", "Note for " + s.name);
     inNote.onchange = () => { sk.note = inNote.value; saveProfile(); };
     line2.appendChild(inNote);
+
+    const expand = document.createElement("button");
+    expand.type = "button";
+    expand.className = "row-expand ghost";
+    expand.setAttribute("aria-label", "Edit " + s.name);
+    expand.setAttribute("aria-expanded", "false");
+    expand.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">expand_more</span>';
+    expand.onclick = () => {
+      const isHidden = line2.classList.toggle("hidden");
+      expand.setAttribute("aria-expanded", String(!isHidden));
+      expand.querySelector(".material-symbols-outlined").textContent = isHidden ? "expand_more" : "expand_less";
+    };
+    line1.insertBefore(expand, btnRem);
+
+    row.appendChild(line1);
     row.appendChild(line2);
 
     els.profileList.appendChild(row);
@@ -482,11 +495,13 @@ function renderGap() {
   const hasGoal = profile.goal != null;
   if (!hasGoal) {
     els.gapPanel.classList.add("hidden");
+    els.gapMetricCard.classList.add("hidden");
     els.gapEmpty.style.display = "block";
     renderSummary();
     return;
   }
   els.gapEmpty.style.display = "none";
+  els.gapMetricCard.classList.remove("hidden");
   els.gapPanel.classList.remove("hidden");
   renderGapMatrix();
   renderGapControls();
@@ -495,57 +510,63 @@ function renderGap() {
 
 function renderGapMatrix() {
   const targets = profile.goal ? profile.goal.targetSkills : [];
-  const targetsIds = new Set(targets);
   const eff = gap.effective;
-  let matched = 0, partial = 0, missing = 0;
-  for (const id of targets) {
-    const sk = profile.skills.find((p) => p.skillId === id);
-    if (!sk) { missing++; continue; }
-    if (sk.level === "Beginner") partial++;
-    else matched++;
-  }
-  const readiness = targets.length === 0 ? 0 : Math.round(matched / targets.length * 100);
-  const hours = estimateHours(eff);
-  const weeks = Math.ceil(hours / 4);
 
-  els.gapReadiness.textContent = readiness + "% ready";
-  els.gapMissing.textContent = missing;
-  els.gapMissingDetail.textContent = matched + " core · " + partial + " partial";
-  els.gapEffort.textContent = hours + "h";
-  els.gapEffortDetail.textContent = "~" + weeks + " weeks at 4h/wk";
-
-  els.gapFilterAll.textContent = "All (" + targets.length + ")";
-  els.gapFilterMissing.textContent = "Missing (" + missing + ")";
-  els.gapFilterMatched.textContent = "Matched (" + matched + ")";
-
-  // Build union of targets + effective gap, deduped by id
+  // Union of target skills and the effective gap, deduped by id.
   const unionMap = new Map();
-  for (const id of targets) unionMap.set(id, byId[id] || { id, name: id });
-  for (const s of gap.effective) {
+  for (const id of targets) unionMap.set(id, byId[id] || { id, name: String(id) });
+  for (const s of eff) {
     if (!unionMap.has(s.id)) unionMap.set(s.id, s);
   }
+
+  let matched = 0, partial = 0, missing = 0, matchedTargets = 0;
+  const rows = [];
+  for (const [id, s] of unionMap) {
+    const sk = profile.skills.find((p) => p.skillId === id);
+    const status = !sk ? "missing" : (sk.level === "Beginner" ? "partial" : "matched");
+    if (status === "matched") matched++;
+    else if (status === "partial") partial++;
+    else missing++;
+    if (targets.includes(id) && status === "matched") matchedTargets++;
+    rows.push({ id, s, sk, status });
+  }
+
+  const readiness = targets.length === 0 ? 0 : Math.round(matchedTargets / targets.length * 100);
+  const hours = estimateHours(eff);
+  const weeks = Math.ceil(hours / 4);
+  const missingTotal = missing + partial;
+
+  els.gapReadiness.textContent = readiness + "% ready";
+  els.gapReadinessSub.textContent = matchedTargets + " of " + targets.length + " matched";
+  els.gapMissing.textContent = missingTotal;
+  els.gapMissingDetail.textContent = missing + " core · " + partial + " partial";
+  els.gapEffort.textContent = hours + "h";
+  els.gapEffortDetail.textContent = "~" + weeks + " " + (weeks === 1 ? "week" : "weeks") + " at 4h/wk";
+
+  els.gapFilterAll.textContent = "All (" + rows.length + ")";
+  els.gapFilterMissing.textContent = "Missing (" + missingTotal + ")";
+  els.gapFilterMatched.textContent = "Matched (" + matched + ")";
 
   els.matrixBody.innerHTML = "";
   const activeFilter = document.querySelector('#gap-filter-all.on') ? 'all' :
                  document.querySelector('#gap-filter-missing.on') ? 'missing' : 'matched';
-  for (const [id, s] of unionMap) {
-    const sk = profile.skills.find((p) => p.skillId === id);
-    const isMissing = !sk;
-    const isPartial = sk && sk.level === "Beginner";
-    const isMatched = sk && sk.level !== "Beginner";
+  for (const { id, s, sk, status } of rows) {
     let show = true;
-    if (activeFilter === 'missing') show = isMissing;
-    else if (activeFilter === 'matched') show = isMatched;
-    else if (activeFilter === 'partial') show = isPartial;
+    if (activeFilter === 'missing') show = status === "missing" || status === "partial";
+    else if (activeFilter === 'matched') show = status === "matched";
     if (!show) continue;
-    const status = !sk ? "missing" : (sk.level === "Beginner" ? "partial" : "matched");
+    const inGap = eff.some((e) => e.id === id);
+    const icon = status === "missing" ? "error" : status === "partial" ? "radio_button_checked" : "check_circle";
     const row = document.createElement("tr");
     row.innerHTML =
-      '<td><span class="matrix-icon ' + status + '"></span><span class="matrix-name">' + s.name + '</span></td>' +
+      '<td><span class="matrix-icon material-symbols-outlined ' + status + '" aria-hidden="true">' + icon + '</span><span class="matrix-name">' + s.name + '</span></td>' +
       '<td><span class="matrix-current">' + (sk ? sk.level : "—") + ' &rarr; <span class="matrix-target">Intermediate</span></span></td>' +
       '<td><span class="status-pill ' + status + '">' + (status.charAt(0).toUpperCase() + status.slice(1)) + '</span></td>' +
-      '<td><button class="btn destructive" style="padding:4px 8px;font-size:11px;" aria-label="Remove ' + s.name + ' from gap">Remove</button></td>';
-    row.querySelector('button').onclick = () => withBusy(row.querySelector('button'), "Removing…", () => removeFromGap(s.id))();
+      '<td>' + (inGap ? '<button class="btn ghost row-remove" aria-label="Remove ' + s.name + ' from gap">Remove</button>' : '') + '</td>';
+    if (inGap) {
+      const btn = row.querySelector('.row-remove');
+      btn.onclick = () => withBusy(btn, "Removing…", () => removeFromGap(id))();
+    }
     els.matrixBody.appendChild(row);
   }
 }
@@ -658,15 +679,20 @@ function renderPathPhases() {
       const completed = s.completed || false;
       const li = document.createElement("li");
       li.className = "path-step" + (completed ? " completed" : "") + (path.nextStepId == s.skill.id ? " next" : "");
+      const main = document.createElement("div");
+      main.className = "path-main";
       const circle = document.createElement("span");
       circle.className = "completion-circle " + (completed ? "done" : "");
       circle.textContent = completed ? "✓" : "";
       circle.onclick = () => updateStep(s.skill.id, !completed, s.note || "");
-      li.appendChild(circle);
+      main.appendChild(circle);
+
+      const text = document.createElement("div");
+      text.className = "path-text";
       const label = document.createElement("span");
       label.className = "path-label";
       label.textContent = (s.path && s.path.length) ? s.path.join(" › ") : s.skill.name;
-      li.appendChild(label);
+      text.appendChild(label);
       const hours = s.role === "target" ? 5 : (s.role === "prerequisite" || s.role === "manual" ? 4 : 3);
       const meta = document.createElement("span");
       meta.className = "path-meta";
@@ -677,26 +703,35 @@ function renderPathPhases() {
       if (s.contextPrerequisites && s.contextPrerequisites.length > 0) {
         meta.textContent += " · outside gap: " + s.contextPrerequisites.map((p) => p.name).join(", ");
       }
-      li.appendChild(meta);
+      text.appendChild(meta);
+      main.appendChild(text);
+      li.appendChild(main);
+
+      const actions = document.createElement("div");
+      actions.className = "path-actions";
       const tag = document.createElement("span");
       tag.className = "path-tag";
       tag.textContent = "#" + pathRoot(s.skill.id);
-      li.appendChild(tag);
+      actions.appendChild(tag);
       if (path.nextStepId == s.skill.id) {
         const nb = document.createElement("span");
         nb.className = "next-badge";
         nb.textContent = "NEXT";
-        li.appendChild(nb);
+        actions.appendChild(nb);
+        const startBtn = document.createElement("button");
+        startBtn.type = "button";
+        startBtn.textContent = "Start module";
+        startBtn.className = "btn primary start-btn";
+        startBtn.onclick = () => {
+          detail.classList.remove("hidden");
+          detail.querySelector(".path-note-input").focus();
+        };
+        actions.appendChild(startBtn);
       }
-      const startBtn = document.createElement("button");
-      startBtn.type = "button";
-      startBtn.textContent = "Start module";
-      startBtn.className = "start-btn";
-      startBtn.onclick = () => startModule(s);
-      li.appendChild(startBtn);
+      li.appendChild(actions);
 
       const detail = document.createElement("div");
-      detail.className = "step-detail";
+      detail.className = "step-detail hidden";
       detail.innerHTML =
         '<div class="step-detail-inner">' +
         '<label class="detail-label">Note</label>' +
@@ -704,6 +739,8 @@ function renderPathPhases() {
         '<button class="btn secondary mark-complete">' + (completed ? "Mark incomplete" : "Mark complete") + '</button>' +
         '</div>';
       li.appendChild(detail);
+      label.style.cursor = "pointer";
+      label.onclick = () => detail.classList.toggle("hidden");
 
       const noteInp = detail.querySelector(".path-note-input");
       noteInp.onchange = (function (id, completed) {
@@ -1133,22 +1170,32 @@ function initSteps() {
 function wireEvents() {
   els.taxSearch.addEventListener("input", renderTaxonomy);
   els.taxBrowseAll.addEventListener("click", () => {
-    els.taxSearch.value = "";
-    els.taxSearch.dispatchEvent(new Event("input", { bubbles: true }));
+    const browse = document.getElementById("tax-browse");
+    if (!browse) return;
+    const isHidden = browse.classList.toggle("hidden");
+    els.taxBrowseAll.setAttribute("aria-expanded", String(!isHidden));
+    if (!isHidden) {
+      els.taxSearch.value = "";
+      els.taxSearch.dispatchEvent(new Event("input", { bubbles: true }));
+      els.taxSearch.focus();
+    }
   });
 
-  els.addSkillBtn.addEventListener("click", () => {
+  function addSkillFromInput() {
     const q = els.addSkillSearch.value.trim().toLowerCase();
-    for (const s of taxonomy) {
-      if (s.name.toLowerCase() === q) {
-        if (!profile.skills.some((sk) => sk.skillId === s.id)) {
-          return withBusy(els.addSkillBtn, "Adding…", () => addProfileSkill(s.id))();
-        }
-        showFeedback("error", s.name + " is already in your profile");
-      }
+    if (!q) return;
+    const exact = taxonomy.find((s) => s.name.toLowerCase() === q);
+    const match = exact || taxonomy.find((s) => s.name.toLowerCase().includes(q));
+    if (!match) { showFeedback("error", "Unknown skill: " + els.addSkillSearch.value); return; }
+    if (profile.skills.some((sk) => sk.skillId === match.id)) {
+      showFeedback("error", match.name + " is already in your profile");
+      return;
     }
-    showFeedback("error", "Unknown skill: " + els.addSkillSearch.value);
-  });
+    els.addSkillSearch.value = "";
+    return withBusy(els.addSkillBtn, "Adding…", () => addProfileSkill(match.id))();
+  }
+  els.addSkillBtn.addEventListener("click", addSkillFromInput);
+  els.addSkillSearch.addEventListener("keypress", (e) => { if (e.key === "Enter") addSkillFromInput(); });
 
   els.goalTargetAdd.addEventListener("click", () => {
     const q = els.goalTargetSearch.value.trim().toLowerCase();
