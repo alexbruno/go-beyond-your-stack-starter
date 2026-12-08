@@ -30,19 +30,19 @@
       </div>
       <div class="rail-steps">
       <button class="step step-active" id="step-1" aria-current="step" aria-controls="panel-1" tabindex="0">
-        <span class="step-num">01</span>
+        <span class="material-symbols-outlined step-icon" aria-hidden="true">person</span>
         <div class="step-text"><strong>Profile &amp; Goal</strong><span class="step-desc">Skills and target</span></div>
       </button>
       <button class="step" id="step-2" aria-controls="panel-2" tabindex="-1">
-        <span class="step-num">02</span>
+        <span class="material-symbols-outlined step-icon" aria-hidden="true">troubleshoot</span>
         <div class="step-text"><strong>Gap Analysis</strong><span class="step-desc">What is missing</span></div>
       </button>
       <button class="step" id="step-3" aria-controls="panel-3" tabindex="-1">
-        <span class="step-num">03</span>
+        <span class="material-symbols-outlined step-icon" aria-hidden="true">route</span>
         <div class="step-text"><strong>Learning Path</strong><span class="step-desc">Order and progress</span></div>
       </button>
       <button class="step" id="step-4" aria-controls="panel-4" tabindex="-1">
-        <span class="step-num">04</span>
+        <span class="material-symbols-outlined step-icon" aria-hidden="true">auto_awesome</span>
         <div class="step-text"><strong>AI Coach</strong><span class="step-desc">Plan and fallback</span></div>
       </button>
       </div>
@@ -228,10 +228,41 @@
               <button class="btn primary" id="gap-next-btn">Open Learning Path &rarr;</button>
             </div>
           </section>
+
+          <section class="card dep-card hidden" id="dep-card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Skill dependency tree</h2>
+                <p class="card-desc">Goal targets, manual gap skills, and the taxonomy prerequisites that lead to them. <span id="dep-count">0</span> skills.</p>
+              </div>
+            </div>
+            <ul class="dep-legend" aria-hidden="true">
+              <li class="dep-legend-item"><span class="material-symbols-outlined dep-icon completed">task_alt</span>Completed in path</li>
+              <li class="dep-legend-item"><span class="material-symbols-outlined dep-icon matched">check_circle</span>Matched</li>
+              <li class="dep-legend-item"><span class="material-symbols-outlined dep-icon partial">pending</span>Partial</li>
+              <li class="dep-legend-item"><span class="material-symbols-outlined dep-icon missing">error</span>Missing</li>
+              <li class="dep-legend-item"><span class="material-symbols-outlined dep-icon removed">remove_circle_outline</span>Removed from gap</li>
+            </ul>
+            <ul id="dep-tree" class="dep-tree" role="tree" aria-label="Skill dependency tree"></ul>
+            <p class="hint">Prerequisites come from the skill taxonomy. Status reflects your profile, path progress, and gap overrides.</p>
+          </section>
         </section>
 
         <!-- Panel 3: Learning Path & Progress -->
         <section class="panel hidden" id="panel-3" aria-labelledby="step-3" tabindex="0">
+          <section class="card study-plan-card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">Study plan</h2>
+                <p class="card-desc">Export your goal, readiness, current skills, learning path, and AI strategy as Markdown.</p>
+              </div>
+            </div>
+            <div class="btn-row study-plan-actions">
+              <button type="button" id="export-download-btn" class="btn secondary">Download .md</button>
+              <button type="button" id="export-copy-btn" class="btn secondary">Copy Markdown</button>
+            </div>
+            <p id="export-hint" class="hint"></p>
+          </section>
           <p id="path-state" class="hint"></p>
           <div id="adaptation-banner" class="feedback"></div>
           <div id="phases"></div>

@@ -10,6 +10,7 @@ let agentConfig = { configured: false, provider: "", model: "", baseUrl: "" };
 let planFingerprint = null;      // fingerprint of the last generated AI plan
 let simulateFailure = false;     // failure toggle (not persisted)
 let lastAIMode = null;           // last AI result mode: "ai" | "fallback" | null
+let lastAIPlan = null;           // last AI plan result (session-only, Markdown export only)
 const expandedProfileSkills = new Set(); // skillIds whose profile editor stays open across re-renders
 const expandedPathSteps = new Set();     // skillIds whose study notes panel stays open across re-renders
 let feedbackTimer = null;
@@ -70,10 +71,18 @@ const els = {
   removedDisclosure: document.getElementById("removed-disclosure"),
   removedCount: document.getElementById("removed-count"),
   removedList: document.getElementById("removed-list"),
+  // Dependency tree
+  depCard: document.getElementById("dep-card"),
+  depTree: document.getElementById("dep-tree"),
+  depCount: document.getElementById("dep-count"),
   pathState: document.getElementById("path-state"),
   adaptationBanner: document.getElementById("adaptation-banner"),
   pathChip: document.getElementById("path-chip"),
   phases: document.getElementById("phases"),
+  // Study plan export toolbar
+  exportDownloadBtn: document.getElementById("export-download-btn"),
+  exportCopyBtn: document.getElementById("export-copy-btn"),
+  exportHint: document.getElementById("export-hint"),
   // Canvas head
   canvasTitle: document.getElementById("canvas-title"),
   canvasSub: document.getElementById("canvas-sub"),
@@ -626,6 +635,7 @@ function renderGap() {
     if (els.gapFilters) els.gapFilters.classList.add("hidden");
     els.gapEmpty.style.display = "block";
     renderSummary();
+    renderDependencyTree();
     return;
   }
   els.gapEmpty.style.display = "none";
@@ -638,10 +648,190 @@ function renderGap() {
   renderGapMatrix();
   renderGapControls();
   renderSummary();
+  renderDependencyTree();
 }
 
 function isStepCompleted(skillId) {
   return !!(path && Array.isArray(path.steps) && path.steps.some((s) => s.skill && s.skill.id === skillId && s.completed));
+}
+
+function skillProfileEntry(skillId) {
+  if (!profile || !Array.isArray(profile.skills)) return null;
+  for (const sk of profile.skills) {
+    if (sk.skillId === skillId) return sk;
+  }
+  return null;
+}
+
+function canPromote(skillId) {
+  const entry = skillProfileEntry(skillId);
+  return entry === null || entry.level === "Beginner";
+}
+
+// Dependency tree (T5). depChildren maps a node id to its sorted child ids.
+const depChildren = new Map();
+
+function depStatus(id) {
+  // SPEC E3.15 precedence: completed > matched > partial > removed > missing.
+  if (isStepCompleted(id)) {
+    return { key: "completed", label: "Completed in path", icon: "task_alt" };
+  }
+  const entry = skillProfileEntry(id);
+  if (entry) {
+    if (entry.level === "Intermediate" || entry.level === "Advanced") {
+      return { key: "matched", label: "Matched", icon: "check_circle" };
+    }
+    if (entry.level === "Beginner") {
+      return { key: "partial", label: "Partial", icon: "pending" };
+    }
+  }
+  const removedIds = Array.isArray(gap.removed) ? gap.removed.map((r) => r.id) : [];
+  if (removedIds.includes(id)) {
+    return { key: "removed", label: "Removed from gap", icon: "remove_circle_outline" };
+  }
+  return { key: "missing", label: "Missing", icon: "error" };
+}
+
+function depCompare(a, b) {
+  const sa = byId[a] || { name: String(a) };
+  const sb = byId[b] || { name: String(b) };
+  const na = sa.name.toLowerCase();
+  const nb = sb.name.toLowerCase();
+  if (na < nb) return -1;
+  if (na > nb) return 1;
+  return a - b;
+}
+
+function depSortIds(ids) {
+  return ids.slice().sort(depCompare);
+}
+
+function buildDependencyForest() {
+  depChildren.clear();
+  if (!profile || !profile.goal || !gap || !byId) return { roots: [], count: 0 };
+
+  const nodeSet = new Set();
+  const seed = [];
+  const addSeed = (id) => {
+    if (!nodeSet.has(id)) {
+      nodeSet.add(id);
+      seed.push(id);
+    }
+  };
+
+  // Seed: goal targets, manual additions, removed skills.
+  if (Array.isArray(profile.goal.targetSkills)) {
+    profile.goal.targetSkills.forEach(addSeed);
+  }
+  if (Array.isArray(gap.added)) {
+    gap.added.forEach((a) => addSeed(a.id));
+  }
+  if (Array.isArray(gap.removed)) {
+    gap.removed.forEach((r) => addSeed(r.id));
+  }
+
+  // Expand ancestors upward (cycle-safe).
+  const visited = new Set(nodeSet);
+  const stack = seed.slice();
+  while (stack.length > 0) {
+    const cur = stack.pop();
+    const s = byId[cur];
+    if (!s || s.parentId == null) continue;
+    const parentId = s.parentId;
+    if (!visited.has(parentId)) {
+      visited.add(parentId);
+      nodeSet.add(parentId);
+      stack.push(parentId);
+    }
+  }
+
+  // Build children map; roots = null-parent or parent outside the node set.
+  const children = new Map();
+  const roots = [];
+  for (const id of nodeSet) {
+    children.set(id, []);
+  }
+  for (const id of nodeSet) {
+    const s = byId[id];
+    const parentId = s ? s.parentId : null;
+    if (parentId == null || !nodeSet.has(parentId)) {
+      roots.push(id);
+    } else {
+      if (!children.has(parentId)) children.set(parentId, []);
+      children.get(parentId).push(id);
+    }
+  }
+
+  for (const id of nodeSet) {
+    const kids = children.get(id);
+    if (kids) {
+      kids.sort(depCompare);
+    }
+    depChildren.set(id, children.get(id) || []);
+  }
+
+  return { roots: depSortIds(roots), count: nodeSet.size };
+}
+
+function renderDepNode(container, id) {
+  const s = byId[id] || { id: id, name: String(id) };
+  const st = depStatus(id);
+
+  const li = document.createElement("li");
+  li.className = "dep-node";
+  li.setAttribute("role", "treeitem");
+
+  const row = document.createElement("div");
+  row.className = "dep-row";
+
+  const icon = document.createElement("span");
+  icon.className = "material-symbols-outlined dep-icon " + st.key;
+  icon.setAttribute("aria-hidden", "true");
+  icon.textContent = st.icon;
+  row.appendChild(icon);
+
+  const name = document.createElement("span");
+  name.className = "dep-name";
+  name.textContent = s.name;
+  row.appendChild(name);
+
+  const pill = document.createElement("span");
+  pill.className = "status-pill " + st.key;
+  pill.textContent = st.label;
+  row.appendChild(pill);
+
+  li.appendChild(row);
+
+  const kids = depChildren.get(id) || [];
+  if (kids.length > 0) {
+    li.setAttribute("aria-expanded", "true");
+    const childUl = document.createElement("ul");
+    childUl.className = "dep-children";
+    childUl.setAttribute("role", "group");
+    for (const kid of kids) {
+      renderDepNode(childUl, kid);
+    }
+    li.appendChild(childUl);
+  }
+
+  container.appendChild(li);
+}
+
+function renderDependencyTree() {
+  if (!els || !els.depCard || !els.depTree || !els.depCount) return;
+  if (!profile || !profile.goal || !gap) {
+    els.depCard.classList.add("hidden");
+    els.depTree.innerHTML = "";
+    els.depCount.textContent = "0";
+    return;
+  }
+  els.depCard.classList.remove("hidden");
+  const forest = buildDependencyForest();
+  els.depCount.textContent = String(forest.count);
+  els.depTree.innerHTML = "";
+  for (const id of forest.roots) {
+    renderDepNode(els.depTree, id);
+  }
 }
 
 function renderGapMatrix() {
@@ -848,6 +1038,12 @@ async function loadPath() {
 }
 
 function renderPath() {
+  const exportReady = !!(path && path.totalCount > 0);
+  els.exportDownloadBtn.disabled = !exportReady;
+  els.exportCopyBtn.disabled = !exportReady;
+  els.exportHint.textContent = exportReady
+    ? "Download or copy your learning path as Markdown."
+    : "Set a goal and build a learning path to enable export.";
   if (!path) return;
   const state = path.state;
 
@@ -875,6 +1071,7 @@ function renderPath() {
     els.phases.innerHTML = "";
   }
   renderSummary();
+  renderDependencyTree();
 }
 
 function nextStepLabel() {
@@ -885,6 +1082,32 @@ function nextStepLabel() {
     }
   }
   return "Next step: " + path.nextStepId;
+}
+
+async function promoteStep(skillId) {
+  const res = await fetchJSON("/api/path/steps/" + skillId + "/promote", "POST");
+  if (!res.ok) {
+    showFeedback("error", res.message || "Could not promote skill");
+    return false;
+  }
+  Object.assign(profile, res.data.profile);
+  if (!profile.skills) profile.skills = [];
+  if (!profile.gapOverrides) profile.gapOverrides = { added: [], removed: [] };
+  Object.assign(gap, res.data.gap);
+  path = res.data.path;
+  goalTargets.length = 0;
+  if (profile.goal) {
+    for (const id of profile.goal.targetSkills) goalTargets.push(id);
+  }
+  renderProfile();
+  renderGap();
+  renderPath();
+  renderSummary();
+  checkPlanOutdated();
+  const skill = byId[skillId];
+  const skillName = skill ? skill.name : "Skill";
+  showFeedback("success", skillName + " promoted to Intermediate");
+  return true;
 }
 
 function renderPathPhases() {
@@ -978,6 +1201,16 @@ function renderPathPhases() {
         tag.className = "path-tag";
         tag.textContent = "#" + pathRoot(s.skill.id);
         actions.appendChild(tag);
+      }
+
+      if (completed && canPromote(s.skill.id)) {
+        const promoteBtn = document.createElement("button");
+        promoteBtn.type = "button";
+        promoteBtn.className = "btn secondary btn-compact";
+        promoteBtn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">person_add</span> Promote';
+        promoteBtn.setAttribute("aria-label", "Promote " + s.skill.name + " to Intermediate in your profile");
+        promoteBtn.onclick = withBusy(promoteBtn, "Promoting…", () => promoteStep(s.skill.id));
+        actions.appendChild(promoteBtn);
       }
 
       const noteTriggerBtn = document.createElement("button");
@@ -1111,6 +1344,239 @@ function renderPathPhases() {
     }
     els.phases.appendChild(phaseEl);
     phaseNum++;
+  }
+}
+
+// ===== Study plan Markdown export (T3) =====
+
+function readinessStats() {
+  // Same matched rule as renderSummary / renderGapMatrix:
+  // a target counts as matched if profile level !== "Beginner" or the step is completed.
+  const targets = profile.goal && Array.isArray(profile.goal.targetSkills) ? profile.goal.targetSkills : [];
+  let matched = 0;
+  for (const id of targets) {
+    const sk = profile.skills.find((p) => p.skillId === id);
+    if ((sk && sk.level !== "Beginner") || isStepCompleted(id)) matched++;
+  }
+  const total = targets.length;
+  const percent = total === 0 ? 0 : Math.round(matched / total * 100);
+  return { matched: matched, total: total, percent: percent };
+}
+
+function goalTypeLabel(type) {
+  if (type === "project") return "Project";
+  if (type === "new_stack") return "New Stack";
+  return "Role";
+}
+
+function phaseGroups(steps) {
+  // Same depth-based phases as renderPathPhases:
+  // bucket 0 = depth 0, bucket 1 = depth 1, bucket 2 = depth >= 2.
+  const groups = [[], [], []];
+  for (const s of steps) {
+    const depth = (s.path && s.path.length) ? s.path.length - 1 : 0;
+    const idx = depth >= 2 ? 2 : depth;
+    groups[idx].push(s);
+  }
+  return groups;
+}
+
+function slugifyGoal(desc) {
+  let slug = String(desc || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  if (slug.length > 40) {
+    slug = slug.slice(0, 40).replace(/-+$/, "");
+  }
+  return slug || "study-plan";
+}
+
+function buildStudyPlanMarkdown() {
+  if (!profile || !profile.goal || !path || !path.steps || path.totalCount === 0) return "";
+
+  const goal = profile.goal;
+  const stats = readinessStats();
+  const completed = path.completedCount || 0;
+  const totalSteps = path.totalCount || 0;
+  const percent = path.percent || 0;
+  const gapCount = (gap && Array.isArray(gap.effective)) ? gap.effective.length : 0;
+
+  const lines = [];
+  lines.push("# Learning Plan: " + (goal.description || ""));
+  lines.push("");
+  lines.push("> Goal type: " + goalTypeLabel(goal.type));
+  lines.push("");
+  lines.push("## Summary");
+  lines.push("");
+  lines.push("- Readiness: " + stats.matched + " of " + stats.total + " targets matched (" + stats.percent + "%)");
+  lines.push("- Path progress: " + completed + " of " + totalSteps + " steps completed (" + percent + "%)");
+  lines.push("- Gap: " + gapCount + " skills missing");
+  if (lastAIPlan) {
+    lines.push("- AI plan: " + (lastAIPlan.mode === "ai" ? "AI-Enhanced" : "Deterministic Fallback"));
+  }
+  lines.push("");
+
+  lines.push("## Current Skills");
+  lines.push("");
+  if (profile.skills && profile.skills.length > 0) {
+    for (const sk of profile.skills) {
+      const s = byId[sk.skillId];
+      const name = s ? s.name : String(sk.skillId);
+      let bullet = "- " + name + " — " + sk.level + " (" + (sk.years || 0) + " " + ((sk.years || 0) === 1 ? "year" : "years") + ")";
+      if (sk.note) bullet += " · " + sk.note;
+      lines.push(bullet);
+    }
+  } else {
+    lines.push("- None yet.");
+  }
+  lines.push("");
+
+  lines.push("## Learning Path");
+  lines.push("");
+  const groups = phaseGroups(path.steps);
+  let phaseNum = 0;
+  let hasSteps = false;
+  for (const group of groups) {
+    if (group.length === 0) continue;
+    phaseNum++;
+    const root = group[0].path && group[0].path.length ? group[0].path[0] : "Skills";
+    lines.push("### Phase " + phaseNum + " · " + root);
+    lines.push("");
+    for (const s of group) {
+      hasSteps = true;
+      const completedStep = s.completed || false;
+      const stepHours = estimateStepHours(s);
+      const stepLabel = s.skill ? s.skill.name : String(s.skill.id);
+      let meta = stepHours + "h · " + s.role + " · " + s.studyFocus;
+      if (s.pendingPrerequisites && s.pendingPrerequisites.length > 0) {
+        meta += " · pending: " + s.pendingPrerequisites.map((p) => p.name).join(", ");
+      }
+      lines.push("- [" + (completedStep ? "x" : " ") + "] **" + stepLabel + "** — " + meta);
+      const notes = Array.isArray(s.notes) ? s.notes : [];
+      if (notes.length > 0) {
+        const ordered = notes.slice().sort((a, b) => {
+          const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+          const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+          return tb - ta;
+        });
+        lines.push("  - Study notes:");
+        for (const n of ordered) {
+          const when = formatNoteTime(n.createdAt);
+          if (when) {
+            lines.push("    - **" + when + "** — " + (n.text || ""));
+          } else {
+            lines.push("    - " + (n.text || ""));
+          }
+        }
+      }
+      lines.push("");
+    }
+  }
+  if (!hasSteps) {
+    lines.push("- No steps yet.");
+  }
+
+  if (lastAIPlan) {
+    lines.push("## AI Strategy");
+    lines.push("");
+    if (els.planOutdated && !els.planOutdated.classList.contains("hidden")) {
+      lines.push("> AI guidance may be outdated — regenerate after profile or path changes.");
+      lines.push("");
+    }
+    lines.push("Mode: " + (lastAIPlan.mode === "ai" ? "AI-Enhanced" : "Deterministic Fallback"));
+    if (lastAIPlan.fallbackReason) {
+      lines.push("Fallback reason: " + lastAIPlan.fallbackReason);
+    }
+    lines.push("");
+    lines.push("Summary: " + (lastAIPlan.summary || ""));
+    lines.push("");
+    const planSteps = Array.isArray(lastAIPlan.steps) ? lastAIPlan.steps : [];
+    for (const st of planSteps) {
+      const skillName = (st.skill && st.skill.name) || "";
+      const head = (st.path && st.path.length ? st.path.join(" › ") : skillName) || "Step";
+      lines.push("#### " + head);
+      lines.push("");
+      if (st.studyFocus) lines.push("- Study focus: " + st.studyFocus);
+      if (st.exercise) lines.push("- Exercise: " + st.exercise);
+      if (st.masteryCheck) lines.push("- Mastery check: " + st.masteryCheck);
+      lines.push("");
+    }
+    if (lastAIPlan.miniProject) {
+      lines.push("## Mini-project");
+      lines.push("");
+      lines.push(lastAIPlan.miniProject);
+      lines.push("");
+    }
+    if (lastAIPlan.masteryCheck) {
+      lines.push("## Mastery check");
+      lines.push("");
+      lines.push(lastAIPlan.masteryCheck);
+      lines.push("");
+    }
+    if (lastAIPlan.nextStepGuidance) {
+      lines.push("## Next step");
+      lines.push("");
+      lines.push(lastAIPlan.nextStepGuidance);
+      lines.push("");
+    }
+  }
+
+  return lines.join("\n").replace(/\n+$/, "") + "\n";
+}
+
+async function downloadStudyPlan() {
+  const md = buildStudyPlanMarkdown();
+  if (!md) {
+    showFeedback("error", "Nothing to export yet. Set a goal and build a learning path first.");
+    return;
+  }
+  const slug = slugifyGoal(profile.goal && profile.goal.description ? profile.goal.description : "");
+  const fileName = "pathflow-study-plan-" + slug + ".md";
+  const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  anchor.style.display = "none";
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  URL.revokeObjectURL(url);
+  showFeedback("success", "Study plan downloaded as " + fileName);
+}
+
+async function copyStudyPlan() {
+  const md = buildStudyPlanMarkdown();
+  if (!md) {
+    showFeedback("error", "Nothing to export yet. Set a goal and build a learning path first.");
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(md);
+    showFeedback("success", "Study plan copied to clipboard");
+    return;
+  } catch (err) {
+    // Fallback for hosts without the Clipboard API (non-secure contexts, older browsers).
+    try {
+      const textarea = document.createElement("textarea");
+      textarea.value = md;
+      textarea.style.position = "fixed";
+      textarea.style.left = "-9999px";
+      textarea.style.top = "-9999px";
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(textarea);
+      if (ok) {
+        showFeedback("success", "Study plan copied to clipboard");
+        return;
+      }
+      throw new Error("execCommand copy failed");
+    } catch (copyErr) {
+      showFeedback("error", "Failed to copy to clipboard: " + (copyErr && copyErr.message ? copyErr.message : String(copyErr)));
+    }
   }
 }
 
@@ -1356,6 +1822,7 @@ async function generatePlan() {
   els.planFallbackReason.textContent = r.fallbackReason || "";
   els.planFallbackReason.style.display = r.fallbackReason ? "block" : "none";
   planFingerprint = r.fingerprint || null;
+  lastAIPlan = r;
   lastAIMode = r.mode;
   renderSummary();
   els.planSummary.textContent = r.summary || "";
@@ -1993,6 +2460,10 @@ function wireEvents() {
   });
   els.agentExplainAdaptation.addEventListener("click", withBusy(els.agentExplainAdaptation, "Explaining…", explainAdaptation));
   els.replanRetry.addEventListener("click", withBusy(els.replanRetry, "Retrying…", explainAdaptation));
+
+  // Study plan export
+  els.exportDownloadBtn.addEventListener("click", withBusy(els.exportDownloadBtn, "Preparing…", downloadStudyPlan));
+  els.exportCopyBtn.addEventListener("click", withBusy(els.exportCopyBtn, "Copying…", copyStudyPlan));
 
   // Step controller + summary AI-settings shortcut
   initSteps();

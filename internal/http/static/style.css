@@ -299,18 +299,15 @@ body {
   color: var(--text);
   box-shadow: var(--shadow-sm);
 }
-.step[aria-current="step"] .step-num {
+.step[aria-current="step"] .step-icon {
   color: var(--accent);
 }
-.step-num {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 500;
+.step-icon {
+  font-size: 20px;
+  line-height: 1;
   color: var(--muted);
-  padding-top: 2px;
-  letter-spacing: 0;
-  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  padding-top: 1px;
 }
 .step-text {
   display: flex;
@@ -1542,6 +1539,14 @@ button.ghost:hover,
   background: var(--success-soft);
   color: #14532D;
 }
+.status-pill.completed {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.status-pill.removed {
+  background: var(--surface-3);
+  color: var(--muted);
+}
 .row-remove {
   border: 0;
   background: transparent;
@@ -1628,6 +1633,85 @@ button.ghost:hover,
   padding: 5px 10px;
   font-size: 12.5px;
   line-height: 16px;
+  flex-shrink: 0;
+}
+
+/* ---------- Study plan export toolbar (T3) ---------- */
+.study-plan-card .card-head {
+  margin-bottom: 16px;
+}
+
+/* ---------- Dependency tree (T5) ---------- */
+.dep-card {
+  margin-top: 24px;
+}
+.dep-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+  font-family: var(--font-body);
+}
+.dep-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dep-icon {
+  font-size: 18px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.dep-icon.completed,
+.dep-icon.matched {
+  color: var(--success);
+}
+.dep-icon.partial {
+  color: var(--warning);
+}
+.dep-icon.missing {
+  color: var(--danger);
+}
+.dep-icon.removed {
+  color: var(--muted);
+}
+.dep-tree,
+.dep-children {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.dep-children {
+  margin-left: 12px;
+  padding-left: 14px;
+  border-left: 1px solid var(--line);
+}
+.dep-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  min-width: 0;
+}
+.dep-row:hover {
+  background: var(--surface-2);
+}
+.dep-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.dep-row .status-pill {
   flex-shrink: 0;
 }
 
@@ -2325,6 +2409,9 @@ summary:focus-visible {
   .card,
   .ai-output-card {
     padding: 24px;
+  }
+  .dep-row {
+    flex-wrap: wrap;
   }
 }
 @media (max-width: 640px) {
