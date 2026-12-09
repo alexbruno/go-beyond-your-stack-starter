@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/alexbruno/go-beyond-your-stack-starter/internal/domain"
@@ -15,10 +16,17 @@ const aiTimeout = 20 * time.Second
 // Service orchestrates agent configuration and AI flows with deterministic
 // fallback. It holds the config store and taxonomy; providers are built
 // on-demand from the loaded config, or injected for testing.
+//
+// mu guards provider mutation (SetProvider) and the config read-modify-write
+// sequence (SaveConfig/ClearConfig). It is never held while provider.Generate
+// runs, so network I/O never blocks config reads or Status.
 type Service struct {
-	store    ConfigStore
-	tax      *domain.Taxonomy
-	provider Provider // optional injected provider (tests)
+	mu    sync.RWMutex
+	store ConfigStore
+	tax   *domain.Taxonomy
+	// provider is the optional injected provider (tests). Read under mu in
+	// getProvider; never dereferenced under mu.
+	provider Provider
 }
 
 // NewService returns an agent Service.
@@ -29,12 +37,17 @@ func NewService(store ConfigStore, tax *domain.Taxonomy) *Service {
 // SetProvider injects a provider for testing, overriding config-based adapter
 // construction.
 func (s *Service) SetProvider(p Provider) {
+	s.mu.Lock()
 	s.provider = p
+	s.mu.Unlock()
 }
 
 func (s *Service) getProvider(cfg Config) (Provider, error) {
-	if s.provider != nil {
-		return s.provider, nil
+	s.mu.RLock()
+	provider := s.provider
+	s.mu.RUnlock()
+	if provider != nil {
+		return provider, nil
 	}
 	return NewProvider(cfg)
 }
@@ -42,11 +55,14 @@ func (s *Service) getProvider(cfg Config) (Provider, error) {
 // Status returns the safe status for the given input: provider/config metadata,
 // current fingerprint, and provider catalogue. Never includes the API key.
 func (s *Service) Status(input Input) (Status, error) {
+	s.mu.RLock()
 	cfg, configured, err := s.store.Load()
 	if err != nil {
 		// A store read error degrades to "not configured" rather than blocking.
 		cfg, configured = Config{}, false
 	}
+	s.mu.RUnlock()
+
 	providers := DefaultModels()
 	sc := SafeConfig{}
 	if configured {
@@ -67,7 +83,11 @@ func (s *Service) Status(input Input) (Status, error) {
 // SaveConfig validates and persists a config, applying the key-retention rule,
 // then returns the safe status. An empty apiKey keeps the existing key when the
 // provider is unchanged.
+//
+// The load -> ValidateConfig -> Save sequence is write-locked atomically. The
+// lock is released before calling Status (RWMutex is not reentrant).
 func (s *Service) SaveConfig(input Input, cfg Config) (Status, error) {
+	s.mu.Lock()
 	existing, configured, err := s.store.Load()
 	if err != nil {
 		existing, configured = Config{}, false
@@ -83,20 +103,63 @@ func (s *Service) SaveConfig(input Input, cfg Config) (Status, error) {
 	// and normalize Custom base URL.
 	cfg, err = ValidateConfig(cfg, existingProvider, existingKey)
 	if err != nil {
+		s.mu.Unlock()
 		return Status{}, err
 	}
 	if err := s.store.Save(cfg); err != nil {
+		s.mu.Unlock()
 		return Status{}, err
 	}
+	s.mu.Unlock()
 	return s.Status(input)
 }
 
 // ClearConfig removes the persisted config and returns the safe status.
+//
+// The clear is write-locked; the lock is released before calling Status.
 func (s *Service) ClearConfig(input Input) (Status, error) {
+	s.mu.Lock()
 	if err := s.store.Clear(); err != nil {
+		s.mu.Unlock()
 		return Status{}, err
 	}
+	s.mu.Unlock()
 	return s.Status(input)
+}
+
+// invokeProvider is the single provider-invocation path for Plan/Suggest/Replan
+// (AR-9). It loads config, resolves the provider, applies aiTimeout, and calls
+// Generate. It returns (text, "") on success; otherwise ("", reason) where
+// reason is a safe fallback reason.
+func (s *Service) invokeProvider(ctx context.Context, system, user string, simulateFailure bool) (string, string) {
+	if simulateFailure {
+		return "", ReasonSimulated
+	}
+
+	s.mu.RLock()
+	cfg, configured, err := s.store.Load()
+	if err != nil {
+		configured = false
+	}
+	s.mu.RUnlock()
+
+	if !configured {
+		return "", ReasonNoConfig
+	}
+
+	callCtx, cancel := context.WithTimeout(ctx, aiTimeout)
+	defer cancel()
+
+	provider, err := s.getProvider(cfg)
+	if err != nil {
+		return "", ReasonRequestFailed
+	}
+
+	text, genErr := provider.Generate(callCtx, system, user)
+	if genErr != nil {
+		return "", fallbackReason(genErr)
+	}
+	return text, ""
 }
 
 // Plan generates a personalized plan result, in AI or fallback mode.
@@ -117,32 +180,13 @@ func (s *Service) Plan(ctx context.Context, input Input, simulateFailure bool) (
 		return fb, nil
 	}
 
-	reason := ReasonNoConfig
-
-	if !simulateFailure {
-		cfg, configured, err := s.store.Load()
-		if err != nil {
-			configured = false
+	text, reason := s.invokeProvider(ctx, systemInstruction, planUserPrompt(input.Profile, input.Path), simulateFailure)
+	if reason == "" {
+		if pr, ok := parsePlanResult(text, input, fp); ok {
+			pr.Fingerprint = fp
+			return pr, nil
 		}
-		if configured {
-			callCtx, cancel := context.WithTimeout(ctx, aiTimeout)
-			defer cancel()
-			provider, err := s.getProvider(cfg)
-			if err == nil {
-				text, genErr := provider.Generate(callCtx, systemInstruction, planUserPrompt(input.Profile, input.Path))
-				if genErr == nil {
-					if pr, ok := parsePlanResult(text, input, fp); ok {
-						pr.Fingerprint = fp
-						return pr, nil
-					}
-				}
-				reason = fallbackReason(genErr)
-			} else {
-				reason = ReasonRequestFailed
-			}
-		}
-	} else {
-		reason = ReasonSimulated
+		reason = ReasonInvalidOutput
 	}
 
 	fb := FallbackPlan(input.Profile, input.Path)
@@ -154,34 +198,22 @@ func (s *Service) Plan(ctx context.Context, input Input, simulateFailure bool) (
 
 // Suggest generates goal-to-skill suggestions, in AI or fallback mode.
 func (s *Service) Suggest(ctx context.Context, input Input, goalType string, description string, simulateFailure bool) (SuggestionsResult, error) {
-	reason := ReasonNoConfig
-
-	if !simulateFailure {
-		cfg, configured, err := s.store.Load()
-		if err != nil {
-			configured = false
+	text, reason := s.invokeProvider(ctx, systemInstruction, suggestUserPrompt(goalType, description, input.Profile, s.tax.Skills()), simulateFailure)
+	if reason == "" {
+		if sr, ok := parseSuggestionsResult(s.tax, text); ok {
+			return sr, nil
 		}
-		if configured {
-			callCtx, cancel := context.WithTimeout(ctx, aiTimeout)
-			defer cancel()
-			provider, err := s.getProvider(cfg)
-			if err == nil {
-				text, genErr := provider.Generate(callCtx, systemInstruction, suggestUserPrompt(goalType, description, input.Profile, s.tax.Skills()))
-				if genErr == nil {
-					if sr, ok := parseSuggestionsResult(s.tax, text); ok {
-						return sr, nil
-					}
-				}
-				reason = fallbackReason(genErr)
-			}
-		}
-	} else {
-		reason = ReasonSimulated
+		reason = ReasonInvalidOutput
 	}
 
 	fb := FallbackSuggestions(s.tax, input.Profile, goalType, description)
 	fb.Mode = "fallback"
-	fb.FallbackReason = reason
+	if reason != ReasonSimulated && len(fb.Suggestions) == 0 && fb.FallbackReason != "" {
+		// Preserve ReasonNoTaxonomyMatch set by FallbackSuggestions, unless a
+		// simulated failure takes precedence.
+	} else {
+		fb.FallbackReason = reason
+	}
 	return fb, nil
 }
 
@@ -199,29 +231,12 @@ func (s *Service) Replan(ctx context.Context, input Input, simulateFailure bool)
 		return fb, nil
 	}
 
-	reason := ReasonNoConfig
-
-	if !simulateFailure {
-		cfg, configured, err := s.store.Load()
-		if err != nil {
-			configured = false
+	text, reason := s.invokeProvider(ctx, systemInstruction, replanUserPrompt(input.Profile, input.Path, input.Adaptation), simulateFailure)
+	if reason == "" {
+		if rr, ok := parseReplanResult(text); ok {
+			return rr, nil
 		}
-		if configured {
-			callCtx, cancel := context.WithTimeout(ctx, aiTimeout)
-			defer cancel()
-			provider, err := s.getProvider(cfg)
-			if err == nil {
-				text, genErr := provider.Generate(callCtx, systemInstruction, replanUserPrompt(input.Profile, input.Path, input.Adaptation))
-				if genErr == nil {
-					if rr, ok := parseReplanResult(text); ok {
-						return rr, nil
-					}
-				}
-				reason = fallbackReason(genErr)
-			}
-		}
-	} else {
-		reason = ReasonSimulated
+		reason = ReasonInvalidOutput
 	}
 
 	fb := FallbackReplan(input.Profile, input.Path, input.Adaptation)

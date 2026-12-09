@@ -338,8 +338,8 @@ func TestAgentSuggestionsNoMatchFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if res.Mode != "fallback" || res.FallbackReason != ReasonInvalidOutput {
-		t.Fatalf("expected invalid-output fallback, got %s/%s", res.Mode, res.FallbackReason)
+	if res.Mode != "fallback" || res.FallbackReason != ReasonNoTaxonomyMatch {
+		t.Fatalf("expected no-taxonomy-match fallback preserved, got %s/%s", res.Mode, res.FallbackReason)
 	}
 }
 
@@ -352,8 +352,8 @@ func TestAgentSuggestionsDeterministicFallbackNoMatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if res.Mode != "fallback" || res.FallbackReason != ReasonNoConfig {
-		t.Fatalf("expected no-config fallback, got %s/%s", res.Mode, res.FallbackReason)
+	if res.Mode != "fallback" || res.FallbackReason != ReasonNoTaxonomyMatch {
+		t.Fatalf("expected no-taxonomy-match fallback preserved, got %s/%s", res.Mode, res.FallbackReason)
 	}
 	if len(res.Suggestions) != 0 {
 		t.Fatalf("expected empty suggestions on no match, got %d", len(res.Suggestions))
@@ -562,5 +562,183 @@ func TestFallbackPlanAndReplan(t *testing.T) {
 	fbr := FallbackReplan(prof, path, &AdaptationSummary{Added: 1, Removed: 1, KeptCompleted: 0, ArchivedCompleted: 0})
 	if fbr.Summary == "" || fbr.Impact == "" || fbr.NextFocus == "" {
 		t.Fatalf("unexpected fallback replan: %+v", fbr)
+	}
+}
+
+func suggestSvc(t *testing.T, configured bool, p Provider) *Service {
+	t.Helper()
+	tax := mustTax(t)
+	cfg := Config{Provider: ProviderGemini, APIKey: "k", Model: "m"}
+	store := &fakeStore{cfg: cfg, set: configured}
+	svc := NewService(store, tax)
+	if p != nil {
+		svc.SetProvider(p)
+	}
+	return svc
+}
+
+// TestAgentSuggestNoConfig: no configured provider → ReasonNoConfig.
+func TestAgentSuggestNoConfig(t *testing.T) {
+	svc := suggestSvc(t, false, nil)
+	input := Input{Profile: specProfile(), Path: domain.PathView{}}
+	res, err := svc.Suggest(context.Background(), input, "role", "Go backend", false)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if res.FallbackReason != ReasonNoConfig {
+		t.Fatalf("expected ReasonNoConfig, got %s", res.FallbackReason)
+	}
+}
+
+// TestAgentSuggestProviderConstructionFailure: getProvider error → ReasonRequestFailed.
+func TestAgentSuggestProviderConstructionFailure(t *testing.T) {
+	tax := mustTax(t)
+	store := &fakeStore{cfg: Config{Provider: ProviderID("bogus"), APIKey: "k", Model: "m"}, set: true}
+	svc := NewService(store, tax) // no injected provider → NewProvider is used
+	input := Input{Profile: specProfile(), Path: domain.PathView{}}
+	res, err := svc.Suggest(context.Background(), input, "role", "Go backend", false)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if res.FallbackReason != ReasonRequestFailed {
+		t.Fatalf("expected ReasonRequestFailed, got %s", res.FallbackReason)
+	}
+}
+
+// TestAgentSuggestGenerateAuthFailure: Generate auth error → ReasonAuth.
+func TestAgentSuggestGenerateAuthFailure(t *testing.T) {
+	svc := suggestSvc(t, true, &fakeProvider{err: ProviderError{Category: ErrAuth, Message: "auth failed"}})
+	input := Input{Profile: specProfile(), Path: domain.PathView{}}
+	res, err := svc.Suggest(context.Background(), input, "role", "Go backend", false)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if res.FallbackReason != ReasonAuth {
+		t.Fatalf("expected ReasonAuth, got %s", res.FallbackReason)
+	}
+}
+
+// TestAgentSuggestGenerateTimeoutFailure: Generate timeout → ReasonTimeout.
+func TestAgentSuggestGenerateTimeoutFailure(t *testing.T) {
+	svc := suggestSvc(t, true, &fakeProvider{err: ProviderError{Category: ErrTimeout, Message: "timed out"}})
+	input := Input{Profile: specProfile(), Path: domain.PathView{}}
+	res, err := svc.Suggest(context.Background(), input, "role", "Go backend", false)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if res.FallbackReason != ReasonTimeout {
+		t.Fatalf("expected ReasonTimeout, got %s", res.FallbackReason)
+	}
+}
+
+// TestAgentSuggestGenerateRequestFailure: Generate provider error → ReasonRequestFailed.
+func TestAgentSuggestGenerateRequestFailure(t *testing.T) {
+	svc := suggestSvc(t, true, &fakeProvider{err: ProviderError{Category: ErrProvider, Message: "boom"}})
+	input := Input{Profile: specProfile(), Path: domain.PathView{}}
+	res, err := svc.Suggest(context.Background(), input, "role", "Go backend", false)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if res.FallbackReason != ReasonRequestFailed {
+		t.Fatalf("expected ReasonRequestFailed, got %s", res.FallbackReason)
+	}
+}
+
+// TestAgentSuggestInvalidOutput: parse failure → ReasonInvalidOutput.
+func TestAgentSuggestInvalidOutput(t *testing.T) {
+	svc := suggestSvc(t, true, &fakeProvider{text: "not json", err: nil})
+	input := Input{Profile: specProfile(), Path: domain.PathView{}}
+	res, err := svc.Suggest(context.Background(), input, "role", "Go backend", false)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if res.FallbackReason != ReasonInvalidOutput {
+		t.Fatalf("expected ReasonInvalidOutput, got %s", res.FallbackReason)
+	}
+}
+
+// TestAgentSuggestSimulatedNoMatch asserts ReasonSimulated always wins over a
+// taxonomy no-match (007): simulating LLM failure must not surface the taxonomy
+// reason when the description matches no skill.
+func TestAgentSuggestSimulatedNoMatch(t *testing.T) {
+	svc := suggestSvc(t, true, &fakeProvider{})
+	input := Input{Profile: specProfile(), Path: domain.PathView{}}
+	res, err := svc.Suggest(context.Background(), input, "role", "quantum physics nonsense zyxw", true)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if res.FallbackReason != ReasonSimulated {
+		t.Fatalf("expected ReasonSimulated, got %s", res.FallbackReason)
+	}
+	if len(res.Suggestions) != 0 {
+		t.Fatalf("expected empty suggestions, got %d", len(res.Suggestions))
+	}
+}
+
+// TestAgentSuggestNoTaxonomyMatchPreserved: invokeProvider failure reason is
+// dropped when FallbackSuggestions reports ReasonNoTaxonomyMatch with no
+// suggestions (007).
+func TestAgentSuggestNoTaxonomyMatchPreserved(t *testing.T) {
+	svc := suggestSvc(t, true, &fakeProvider{text: `{"suggestions":[{"skillId":999,"rationale":"x"}]}`, err: nil})
+	input := Input{Profile: specProfile(), Path: domain.PathView{}}
+	res, err := svc.Suggest(context.Background(), input, "role", "x", false)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if res.FallbackReason != ReasonNoTaxonomyMatch {
+		t.Fatalf("expected ReasonNoTaxonomyMatch preserved, got %s", res.FallbackReason)
+	}
+	if len(res.Suggestions) != 0 {
+		t.Fatalf("expected empty suggestions, got %d", len(res.Suggestions))
+	}
+}
+
+// TestAgentReplanProviderConstructionFailure: Replan maps getProvider failure
+// to ReasonRequestFailed, matching Plan (007).
+func TestAgentReplanProviderConstructionFailure(t *testing.T) {
+	tax := mustTax(t)
+	store := &fakeStore{cfg: Config{Provider: ProviderID("bogus"), APIKey: "k", Model: "m"}, set: true}
+	svc := NewService(store, tax)
+	input := Input{Profile: specProfile(), Path: specPath(), Adaptation: &AdaptationSummary{}}
+	res, err := svc.Replan(context.Background(), input, false)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if res.FallbackReason != ReasonRequestFailed {
+		t.Fatalf("expected ReasonRequestFailed, got %s", res.FallbackReason)
+	}
+}
+
+// TestAgentServiceConcurrentConfig exercises SaveConfig/ClearConfig/SetProvider/
+// Status concurrently under -race (008). No race or panic is allowed and the
+// final status snapshot must be consistent.
+func TestAgentServiceConcurrentConfig(t *testing.T) {
+	tax := mustTax(t)
+	store := &fakeStore{}
+	svc := NewService(store, tax)
+	input := Input{Profile: specProfile(), Path: specPath()}
+
+	const workers = 12
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			svc.SetProvider(&fakeProvider{text: `{"summary":"s"}`, err: nil})
+			svc.SaveConfig(input, Config{Provider: ProviderGemini, APIKey: "k", Model: "m"})
+			svc.ClearConfig(input)
+			svc.Status(input)
+		}()
+	}
+	wg.Wait()
+
+	// Deterministic final state regardless of which goroutine's SaveConfig won.
+	svc.ClearConfig(input)
+	status, err := svc.Status(input)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if status.Configured {
+		t.Fatalf("expected not configured after concurrent clears, got configured")
 	}
 }

@@ -195,7 +195,7 @@ func TestAgentPlanSimulated(t *testing.T) {
 	}
 }
 
-func TestAgentSuggestFallbackNoConfig(t *testing.T) {
+func TestAgentSuggestFallbackNoTaxonomyMatch(t *testing.T) {
 	svc, tax, agentSvc := newAgentTestSuite(t)
 	mux := New(svc, tax, agentSvc)
 	setSpecProfile(t, mux)
@@ -204,12 +204,33 @@ func TestAgentSuggestFallbackNoConfig(t *testing.T) {
 		t.Fatalf("expected 200, got %d", w.Code)
 	}
 	b := bodyOf(t, w)
-	if b["mode"] != "fallback" || b["fallbackReason"] != "No AI provider configured" {
-		t.Fatalf("expected no-config fallback, got %v", b)
+	// 007: a no-match description preserves ReasonNoTaxonomyMatch.
+	if b["mode"] != "fallback" || b["fallbackReason"] != "No taxonomy skill matched the goal description" {
+		t.Fatalf("expected no-taxonomy-match fallback, got %v", b)
 	}
 	suggs, _ := b["suggestions"].([]any)
 	if len(suggs) != 0 {
 		t.Fatalf("expected empty suggestions, got %d", len(suggs))
+	}
+}
+
+func TestAgentSuggestFallbackNoConfig(t *testing.T) {
+	svc, tax, agentSvc := newAgentTestSuite(t)
+	mux := New(svc, tax, agentSvc)
+	setSpecProfile(t, mux)
+	w := exec(mux, "POST", "/api/agent/suggest-skills", map[string]any{"goalType": "role", "description": "golang"})
+	if w.Code != 200 {
+		t.Fatalf("expected 200, got %d", w.Code)
+	}
+	b := bodyOf(t, w)
+	// 007: when the fallback finds suggestions, the AI failure reason
+	// (ReasonNoConfig) is used instead of the taxonomy reason.
+	if b["mode"] != "fallback" || b["fallbackReason"] != "No AI provider configured" {
+		t.Fatalf("expected no-config fallback, got %v", b)
+	}
+	suggs, _ := b["suggestions"].([]any)
+	if len(suggs) == 0 {
+		t.Fatalf("expected suggestions for 'golang', got none")
 	}
 }
 
