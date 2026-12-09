@@ -1170,10 +1170,18 @@ function renderPathPhases() {
     const weekLabel = weeksStart === weeksEnd ? "Week " + weeksEnd : "Weeks " + weeksStart + "–" + weeksEnd;
     const phaseEl = document.createElement("div");
     phaseEl.className = "phase";
-    phaseEl.innerHTML =
-      '<div class="phase-head"><span class="phase-title">Phase ' + phaseNum + ' · ' + root + '</span><span class="phase-weeks">' + weekLabel + '</span></div>' +
-      '<ul class="phase-steps"></ul>';
-    const listEl = phaseEl.querySelector(".phase-steps");
+    const head = document.createElement("div");
+    head.className = "phase-head";
+    const title = document.createElement("span");
+    title.className = "phase-title";
+    title.textContent = "Phase " + phaseNum + " · " + root;
+    const weeks = document.createElement("span");
+    weeks.className = "phase-weeks";
+    weeks.textContent = weekLabel;
+    head.append(title, weeks);
+    const listEl = document.createElement("ul");
+    listEl.className = "phase-steps";
+    phaseEl.append(head, listEl);
     for (const s of phaseSteps) {
       const completed = s.completed || false;
       const isNext = path.nextStepId == s.skill.id;
@@ -2055,6 +2063,31 @@ window.__initSummary = function () {
   renderSummary();
 };
 
+// Load hook for the async @jsweb/ui CDN script, registered from JS (no inline
+// onload attribute) so a strict CSP without 'unsafe-inline' for scripts works.
+// Handles both load orders:
+//   1. Script already executed when app.js runs → window.jsweb.ui exists,
+//      initialize immediately.
+//   2. Script still loading → attach load listener, initialize on load.
+// If the script never loads (network failure), the summary is left unenhanced;
+// nothing throws and the rest of the page keeps working.
+const jswebUiScript = document.getElementById("jsweb-ui-script");
+function initJswebUi() {
+  if (window.__jswebUiLoaded) return;
+  window.__jswebUiLoaded = true;
+  if (typeof window.__initSummary === "function") window.__initSummary();
+}
+if (jswebUiScript) {
+  if (window.jsweb && window.jsweb.ui) {
+    initJswebUi();
+  } else {
+    jswebUiScript.addEventListener("load", initJswebUi);
+    jswebUiScript.addEventListener("error", () => {
+      // Leave the summary unenhanced; do not throw.
+    });
+  }
+}
+
 // ===== withBusy helper =====
 
 function withBusy(button, label, fn) {
@@ -2485,7 +2518,13 @@ function wireEvents() {
     const richer = meta ? meta.richerModel : "";
     if (richer) els.agentModel.value = richer;
   });
-  els.agentSaveBtn.addEventListener("click", withBusy(els.agentSaveBtn, "Saving…", saveAgentConfig));
+  const agentForm = document.getElementById("agent-config-form");
+  if (agentForm) {
+    agentForm.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      withBusy(els.agentSaveBtn, "Saving…", saveAgentConfig)(ev);
+    });
+  }
   els.agentClearBtn.addEventListener("click", withBusy(els.agentClearBtn, "Clearing…", clearAgentConfig));
   els.agentSimulate.addEventListener("change", () => { simulateFailure = els.agentSimulate.checked; });
   els.agentGeneratePlan.addEventListener("click", withBusy(els.agentGeneratePlan, "Generating…", generatePlan));
