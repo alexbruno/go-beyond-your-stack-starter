@@ -25,7 +25,7 @@ Flags:
 | `-state` | `data/state.json` | Path to the JSON state file |
 | `-agent-config` | `data/agent.json` | Path to the AI agent configuration file |
 
-Open `http://127.0.0.1:8080/` for the web UI, or call the JSON API directly (e.g. `GET /api/taxonomy`, `GET /api/profile`, `PUT /api/profile`, `GET /api/gap`, `PUT /api/gap/overrides`, `GET /api/path`, `PUT /api/path/steps/{skillId}`, `POST /api/path/steps/{skillId}/promote`).
+Open `http://127.0.0.1:8080/` for the web UI, or call the JSON API directly (e.g. `GET /api/taxonomy`, `GET /api/profile`, `PUT /api/profile`, `GET /api/gap`, `PUT /api/gap/overrides`, `GET /api/path`, `PUT /api/path/steps/{skillId}`, `POST /api/path/steps/{skillId}/notes`, `POST /api/path/steps/{skillId}/promote`).
 
 ## AI Agent Personalization
 
@@ -33,7 +33,7 @@ The agent capability adds on-demand AI guidance with four local provider options
 
 ### Configuration
 
-`GET/PUT/DELETE /api/agent/config` manage the AI provider config persisted to `data/agent.json` (atomic write, file `0600`, git-ignored). API keys never appear in responses, logs, or HTML.
+`PUT/DELETE /api/agent/config` manage the AI provider config persisted to `data/agent.json` (atomic write, file `0600`, git-ignored). API keys never appear in responses, logs, or HTML.
 
 - Built-in providers (gemini, anthropic, openai): API key + model only.
 - Custom: base URL + API key + model. Base URL must be `http`/`https`, with no userinfo, query, or fragment; `<baseUrl>/chat/completions` is used.
@@ -75,18 +75,26 @@ Stop the service and delete `data/agent.json` to clear the AI configuration.
 
 ## Demo UI
 
-The embedded web UI is a single-command, zero-build demo that surfaces all five core capabilities through four guided steps in the **Quiet workspace**:
+The embedded web UI is a single-command, zero-build demo that surfaces all five core capabilities through four guided steps in **Pathflow**: a warm-stone sidebar with an always-visible sidebar footer summary, a centered white single-column canvas, hairline cards, and one indigo accent.
 
 1. **Profile & Goal** — current skills, add skill via compact taxonomy rows, goal form, and AI target suggestions.
 2. **Gap Analysis** — automatic/effective gap, add to gap, and a removed list with a direct **Restore** button per item.
 3. **Learning Path & Progress** — ordered steps with notes, NEXT highlight, pending/context prerequisites, progress bar, and adaptation banner.
-4. **AI Coach & Resilience** — provider settings (collapsed by default), failure simulation, personalized plan, and adaptive replanning.
+4. **AI Coach & Resilience** — expanded AI config card, failure simulation, personalized plan, and adaptive replanning.
 
-A fixed left step rail (horizontal on narrow screens) exposes the four steps; the active step is a white card with an accent icon. A sticky summary strip shows the goal, effective gap count, path progress (`X / Y` and `%`), and AI status/mode, and updates after profile, gap, path, config, or AI changes. The summary strip is enhanced by the pinned `@jsweb/ui@1.3.4` CDN script (loaded with `async`) using reactive state via `createScope`; all capability panels remain vanilla HTML/CSS/JS. The summary enhancement requires the CDN, but the capability panels start and work independently of it.
+A fixed left sidebar rail (horizontal step row on narrow screens) exposes the four steps; the active step is a white card with an accent icon and Material Symbols (`person`, `troubleshoot`, `route`, `auto_awesome`). A sidebar footer summary shows the active goal, `NN% ready` (mono accent), readiness bar, gap count, path progress (`X / Y` and `%`), and AI status/mode, and updates after profile, gap, path, config, or AI changes. Main content stays centered at ~768px (`max-w-3xl`) with 40–48px padding — a single white column, never a two-column taxonomy/profile split. The summary enhancement is driven by the pinned `@jsweb/ui@1.3.4` CDN script; all capability panels remain vanilla HTML/CSS/JS and start and work independently of it.
 
-At `>=1100px` the canvas is two-column (taxonomy `1.35fr`, profile/goal `0.85fr`); below `980px` it stacks. Taxonomy is shown as compact rows (name, path, category tag, `+` add action) — never a raw bulleted list. The UI is a warm light theme with semantic badges, a button hierarchy (primary/secondary/destructive/ghost), hover/press/focus states, restrained motion, reduced motion support, and responsive layout. Keyboard-only operation is supported (steps via Arrow/Home/End, visible focus ring), and busy/success/error feedback is shown via toasts.
+The UI is a warm light theme with semantic badges, a button hierarchy (primary/secondary/destructive/ghost), hover/press/focus states, restrained motion, reduced motion support, and responsive layout. Keyboard-only operation is supported (steps via Arrow/Home/End, visible focus ring), and busy/success/error feedback is shown via toasts.
 
 No API key is stored in HTML/JS, echoed in responses, or written to logs; agent config lives only in the git-ignored `data/` directory.
+
+### Runtime third-party assets
+
+The UI loads third-party runtime assets from CDNs; nothing is vendored or embedded and there is no build step:
+
+- `@jsweb/ui@1.3.4` (`unpkg.com`) — enhances the sidebar summary; pinned with `integrity` and `crossorigin="anonymous"`.
+- Google Fonts (`fonts.googleapis.com`) — `Wix Madefor Display`, `Instrument Sans`, `Red Hat Mono` (`preconnect`, `display=swap`).
+- Material Symbols Outlined — step icons (`person`, `troubleshoot`, `route`, `auto_awesome`, `progress_activity`).
 
 ## Tie-Breaker Extensions
 
