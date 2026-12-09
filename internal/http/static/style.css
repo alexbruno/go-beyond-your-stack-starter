@@ -1637,6 +1637,9 @@ button.ghost:hover,
 }
 
 /* ---------- Study plan export toolbar (T3) ---------- */
+.study-plan-card {
+  margin-top: 32px;
+}
 .study-plan-card .card-head {
   margin-bottom: 16px;
 }
