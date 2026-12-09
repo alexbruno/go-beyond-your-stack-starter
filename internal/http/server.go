@@ -49,6 +49,31 @@ const (
 	loopbackHost3 = "::1"
 )
 
+// browserURL renders ln.Addr() as a clickable http URL for the startup log.
+// Loopback hosts (including "" and 0.0.0.0) are normalized to "localhost" so
+// Linux terminals recognize http://localhost:<port> on Ctrl+Click; any other
+// host (LAN IP, public IPv6) is preserved.
+func browserURL(addr net.Addr) string {
+	host, port, err := net.SplitHostPort(addr.String())
+	if err != nil {
+		return "http://" + addr.String()
+	}
+	loopback := map[string]bool{
+		"":          true,
+		"0.0.0.0":   true,
+		"::":        true,
+		"[::]":      true,
+		"127.0.0.1": true,
+		"::1":       true,
+		"[::1]":     true,
+		"localhost": true,
+	}[host]
+	if loopback {
+		host = "localhost"
+	}
+	return "http://" + net.JoinHostPort(host, port)
+}
+
 // New builds the mux with all routes and middleware.
 func New(svc *service.Service, tax *domain.Taxonomy, agentSvc *agent.Service) *http.ServeMux {
 	h := &handlers{svc: svc, tax: tax, agentSvc: agentSvc}
@@ -279,7 +304,7 @@ func serve(ctx context.Context, ln net.Listener, handler http.Handler) error {
 		shutdownDone <- srv.Shutdown(shutdownCtx)
 	}()
 
-	log.Printf("listening on %s", ln.Addr())
+	log.Printf("listening on %s", browserURL(ln.Addr()))
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}

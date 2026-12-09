@@ -212,3 +212,39 @@ func TestServeGracefulShutdownWaitsForInFlight(t *testing.T) {
 		t.Fatal("listener still accepting connections after shutdown")
 	}
 }
+
+// fakeAddr returns a fixed String() so we can exercise every host shape,
+// including "localhost" and "" which net.TCPAddr cannot represent.
+type fakeAddr struct {
+	s string
+}
+
+func (a fakeAddr) Network() string { return "tcp" }
+func (a fakeAddr) String() string  { return a.s }
+
+// TestBrowserURL covers T-F.5: browserURL renders the listener address as a
+// clickable http URL, normalizing loopback hosts to "localhost" while
+// preserving LAN and public hosts. IPv6 hosts are bracketed via JoinHostPort.
+func TestBrowserURL(t *testing.T) {
+	tests := []struct {
+		name string
+		addr net.Addr
+		want string
+	}{
+		{"127.0.0.1:8080", &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 8080}, "http://localhost:8080"},
+		{"localhost:8080", fakeAddr{"localhost:8080"}, "http://localhost:8080"},
+		{"[::1]:8080", &net.TCPAddr{IP: net.ParseIP("::1"), Port: 8080}, "http://localhost:8080"},
+		{"0.0.0.0:8080", &net.TCPAddr{IP: net.ParseIP("0.0.0.0"), Port: 8080}, "http://localhost:8080"},
+		{":8080", fakeAddr{":8080"}, "http://localhost:8080"},
+		{"192.168.1.5:8080", &net.TCPAddr{IP: net.ParseIP("192.168.1.5"), Port: 8080}, "http://192.168.1.5:8080"},
+		{"[2001:db8::1]:8080", &net.TCPAddr{IP: net.ParseIP("2001:db8::1"), Port: 8080}, "http://[2001:db8::1]:8080"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := browserURL(tt.addr); got != tt.want {
+				t.Fatalf("browserURL(%q) = %q, want %q", tt.addr.String(), got, tt.want)
+			}
+		})
+	}
+}
