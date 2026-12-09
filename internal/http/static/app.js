@@ -1921,6 +1921,10 @@ function removeSuggestionRow(li) {
 }
 
 async function suggestSkills() {
+  // Drop the previous result immediately so it does not linger while the new
+  // suggestion request is in flight.
+  els.suggestList.innerHTML = "";
+  els.agentSuggestions.classList.add("hidden");
   const desc = els.goalDescription.value.trim();
   const body = { goalType: els.goalType.value, description: desc, simulateFailure: simulateFailure };
   const res = await fetchAgentWithFallback("/api/agent/suggest-skills", body);
