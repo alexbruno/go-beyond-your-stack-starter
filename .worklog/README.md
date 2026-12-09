@@ -125,15 +125,15 @@ Record of the key architectural and engineering decisions that shaped this solut
 - **Agent's role:** Architect defined the fallback/mode/fingerprint contract; the Product Owner confirmed the three flows and the failure simulator.
 - **Commits:** `61965a1` (first implementing commit carries `Decision: D10`); `66c0fdc` (follow-up Snapshot commit carries `Decision: D10`); `4e9d26f` (worklog entry committed after the code because history must not be rewritten).
 
-### D11. Adopt design-engineering references and `@jsweb/ui` via pinned CDN for the summary header
+### D11. Adopt `@jsweb/ui` via pinned CDN as the intended UI microframework
 
-- **When:** day 2
+- **When:** day 2 · **Corrected:** 2026-12-09
 - **Area:** UI, tooling, architecture
-- **Context:** The web UI needs demo-grade polish. The project author installed `emilkowalski/skills` and the `jsweb-ui` (`@jsweb/ui`) skill as references and chose the CDN path. The demo already depends on online inference APIs, so offline UI operation is **not** a requirement. D2 still requires an embedded static UI and single-command Go startup; no Node build pipeline.
+- **Context:** The web UI needs demo-grade polish. The project author installed `emilkowalski/skills` and the `jsweb-ui` (`@jsweb/ui`) skill and chose the pinned CDN path, intending `@jsweb/ui` to be the UI layer for the whole application. The demo already depends on online inference APIs, so offline UI operation is **not** a requirement. D2 still requires an embedded static UI and single-command Go startup; no Node build pipeline.
 - **Options considered:** (1) vendor a runtime and rewrite the UI; (2) use a pinned CDN script; (3) keep the UI vanilla-only and use `@jsweb/ui` only as a reference.
-- **Choice:** Apply the design-engineering principles from `emilkowalski/skills` (restrained motion, press/hover/focus, reduced motion, layout stability). Load `https://unpkg.com/@jsweb/ui@1.3.4/index.umd.js` with `async` and initialize the sticky summary header `createScope`/reactive state via its `onload` hook (`window.__initSummary`) so `app.js` and the capability panels are never blocked by the CDN (goal, gap, progress, AI status/mode). The capability panels remain vanilla. No fallback/`?vanilla=1` path is required; if the CDN is unavailable, the summary enhancement is unavailable, which is accepted because the demo already requires network for inference.
-- **Why:** Honors the Product Owner's CDN choice and adds a visible reactive enhancement without a build step or a full UI rewrite. Trade-off: the summary depends on the CDN; offline UI is explicitly out of scope.
-- **Agent's role:** Architect evaluated the references and integration boundary; implementation stays with the Developer.
+- **Choice:** Apply the design-engineering principles from `emilkowalski/skills` (restrained motion, press/hover/focus, reduced motion, layout stability). Load `https://unpkg.com/@jsweb/ui@1.3.4/index.umd.js` with `async` and initialize the sidebar summary `createScope`/reactive state via its `onload` hook (`window.__initSummary`) so `app.js` and the capability panels are never blocked by the CDN. The capability panels were built vanilla as an implementation shortcut, **not** as an author decision; using `@jsweb/ui` across the panels is tracked in B9 (`workflow/frontend-architecture/`).
+- **Why:** Honors the author's CDN/microframework choice and keeps the zero-build constraint. Trade-off: the summary depends on the CDN; the vanilla panels are an implementation gap to close, not a product scope decision.
+- **Agent's role:** Architect evaluated the references and integration boundary; implementation stays with the Developer. Correction: the earlier "summary-only" wording was an unconfirmed assumption, not the author's decision.
 - **Commits:** `2c74890` (first UI shell commit carries `Decision: D11`); `fd18dbc` (follow-up that switched the CDN to `async` + `onload`/`__initSummary` so app startup is not blocked by the CDN).
 
 ### D12. Adopt the Quiet workspace design concept for the demo UI
