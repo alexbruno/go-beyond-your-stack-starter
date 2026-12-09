@@ -248,3 +248,63 @@ func TestBrowserURL(t *testing.T) {
 		})
 	}
 }
+
+// TestContentTypeMediaTypeTable covers SPEC §4.1 R2 / AC-2: the Content-Type
+// gate uses mime.ParseMediaType, so case and parameters are accepted while
+// application/json-evil, text/plain, and malformed headers are rejected with
+// the 415 unsupported_media_type envelope. Empty bodies require no content-type.
+func TestContentTypeMediaTypeTable(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/echo", withMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+
+	tests := []struct {
+		name        string
+		contentType string
+		body        string
+		wantCode    int
+	}{
+		{"application/json", "application/json", `{"a":1}`, http.StatusOK},
+		{"mixed case", "Application/JSON", `{"a":1}`, http.StatusOK},
+		{"with charset parameter", "application/json; charset=utf-8", `{"a":1}`, http.StatusOK},
+		{"json-evil suffix rejected", "application/json-evil", `{"a":1}`, http.StatusUnsupportedMediaType},
+		{"text/plain rejected", "text/plain", `hello`, http.StatusUnsupportedMediaType},
+		{"malformed charset parameter rejected", "application/json; charset=", `{"a":1}`, http.StatusUnsupportedMediaType},
+		{"empty body no requirement", "", "", http.StatusOK},
+		{"empty body with non-json content type", "text/plain", "", http.StatusOK},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r, _ := http.NewRequest(http.MethodPost, "/api/echo", strings.NewReader(tt.body))
+			r.Host = "127.0.0.1:8080"
+			if tt.contentType != "" {
+				r.Header.Set("Content-Type", tt.contentType)
+			}
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, r)
+
+			if w.Code != tt.wantCode {
+				t.Fatalf("expected %d, got %d body=%s", tt.wantCode, w.Code, w.Body.String())
+			}
+
+			var body map[string]any
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+				t.Fatalf("response not json: %s", w.Body.String())
+			}
+			if tt.wantCode == http.StatusOK {
+				if got, _ := body["ok"].(bool); !got {
+					t.Fatalf("expected ok=true, got %v", got)
+				}
+				return
+			}
+			errObj, _ := body["error"].(map[string]any)
+			code, _ := errObj["code"].(string)
+			if code != "unsupported_media_type" {
+				t.Fatalf("expected unsupported_media_type, got %q", code)
+			}
+		})
+	}
+}

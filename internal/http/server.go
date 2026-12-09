@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
@@ -179,11 +180,16 @@ func withMiddleware(next http.HandlerFunc) http.HandlerFunc {
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
 
-		// Content-Type check for non-empty bodies (media-type prefix match).
-		if len(body) > 0 && !hasPrefix(r.Header.Get("Content-Type"), "application/json") {
-			writeError(rec, "unsupported_media_type", "Content-Type must be application/json")
-			logRequest(r, rec.status, time.Since(start))
-			return
+		// Content-Type check for non-empty bodies. mime.ParseMediaType handles
+		// case and parameters (e.g. "; charset=utf-8") per RFC 2045 and rejects
+		// malformed headers; only the exact "application/json" media type passes.
+		if len(body) > 0 {
+			mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+			if err != nil || mediaType != "application/json" {
+				writeError(rec, "unsupported_media_type", "Content-Type must be application/json")
+				logRequest(r, rec.status, time.Since(start))
+				return
+			}
 		}
 
 		next(rec, r)
@@ -257,10 +263,6 @@ func mutationOriginAllowed(r *http.Request) bool {
 		return false
 	}
 	return isLoopbackHostname(u.Hostname())
-}
-
-func hasPrefix(s, prefix string) bool {
-	return len(s) >= len(prefix) && s[:len(prefix)] == prefix
 }
 
 func logRequest(r *http.Request, status int, duration time.Duration) {
