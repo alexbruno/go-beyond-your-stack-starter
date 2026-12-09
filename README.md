@@ -2,6 +2,12 @@
 
 Local learning-path service in **Go** (standard library only). It lets a user record a skill profile, set a goal with explicit target skills, analyze deterministic skill gaps with persistent manual overrides, follow an adaptive learning path with study-note history, and use an on-demand AI Coach with transparent deterministic fallback — all through an embedded web UI plus a JSON API.
 
+## Demo
+
+[![Watch the Pathflow demo on YouTube](https://img.youtube.com/vi/ckGB5la53qY/maxresdefault.jpg)](https://youtu.be/ckGB5la53qY)
+
+*Click the thumbnail above to watch the walkthrough on YouTube.*
+
 ## Prerequisites
 
 - **Go ≥ 1.22** (tested with go 1.27.4). No third-party dependencies — `go.mod` has no `require` entries.
