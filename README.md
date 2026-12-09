@@ -14,18 +14,18 @@ From the repository root:
 go run ./cmd/server
 ```
 
-By default the service binds to `127.0.0.1:8080` (loopback only, no outbound network calls), loads the taxonomy from `skills.json`, and persists state to `data/state.json`.
+By default the service binds to `localhost:8080` (loopback only, no outbound network calls), loads the taxonomy from `skills.json`, and persists state to `data/state.json`.
 
 Flags:
 
 | Flag | Default | Purpose |
 |------|---------|---------|
-| `-addr` | `127.0.0.1:8080` | Bind address |
+| `-addr` | `localhost:8080` | Bind address |
 | `-skills` | `skills.json` | Path to the skill taxonomy JSON |
 | `-state` | `data/state.json` | Path to the JSON state file |
 | `-agent-config` | `data/agent.json` | Path to the AI agent configuration file |
 
-Open `http://127.0.0.1:8080/` for the web UI, or call the JSON API directly (e.g. `GET /api/taxonomy`, `GET /api/profile`, `PUT /api/profile`, `GET /api/gap`, `PUT /api/gap/overrides`, `GET /api/path`, `PUT /api/path/steps/{skillId}`, `POST /api/path/steps/{skillId}/notes`, `POST /api/path/steps/{skillId}/promote`).
+Open `http://localhost:8080/` for the web UI, or call the JSON API directly (e.g. `GET /api/taxonomy`, `GET /api/profile`, `PUT /api/profile`, `GET /api/gap`, `PUT /api/gap/overrides`, `GET /api/path`, `PUT /api/path/steps/{skillId}`, `POST /api/path/steps/{skillId}/notes`, `POST /api/path/steps/{skillId}/promote`).
 
 ## AI Agent Personalization
 
