@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -204,7 +205,16 @@ func TestProviderErrors(t *testing.T) {
 func TestProviderTimeout(t *testing.T) {
 	// Server that never responds -> client timeout.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(10 * time.Second)
+		// Consume the request body so the server starts its background read,
+		// which detects client disconnect and cancels r.Context(). Without
+		// this, an unread non-nil body prevents the background read from
+		// starting, so r.Context().Done() never fires and srv.Close() blocks
+		// for the full 10s timer.
+		_, _ = io.ReadAll(r.Body)
+		select {
+		case <-r.Context().Done():
+		case <-time.After(10 * time.Second):
+		}
 		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"x"}}]}`))
 	}))
 	defer srv.Close()
