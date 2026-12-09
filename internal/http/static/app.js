@@ -2217,6 +2217,7 @@ function switchStep(index) {
   activeStepIndex = index;
   updateCanvasTitle();
   renderActivity();
+  window.scrollTo({ top: 0, behavior: "auto" });
 }
 
 const canvasTitles = [
