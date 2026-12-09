@@ -127,10 +127,10 @@ func (s *Service) ClearConfig(input Input) (Status, error) {
 	return s.Status(input)
 }
 
-// invokeProvider is the single provider-invocation path for Plan/Suggest/Replan
-// (AR-9). It loads config, resolves the provider, applies aiTimeout, and calls
-// Generate. It returns (text, "") on success; otherwise ("", reason) where
-// reason is a safe fallback reason.
+// invokeProvider is the single provider-invocation path for Plan/Suggest/Replan.
+// It loads config, resolves the provider, applies aiTimeout, and calls Generate.
+// It returns (text, "") on success; otherwise ("", reason) where reason is a
+// safe fallback reason.
 func (s *Service) invokeProvider(ctx context.Context, system, user string, simulateFailure bool) (string, string) {
 	if simulateFailure {
 		return "", ReasonSimulated

@@ -27,12 +27,11 @@ const (
 
 	// csp is the baseline Content-Security-Policy applied to every response.
 	// style-src keeps 'unsafe-inline' because the inline <style> block and the
-	// @jsweb/ui :style binding require inline styles (documented in SPEC/ARCHITECT review).
-	// script-src includes 'unsafe-eval' (AR-8): the pinned @jsweb/ui@1.3.4 expression
-	// compiler builds :text/:style bindings with new Function, which CSP blocks as eval.
-	// It is kept scoped to the pinned unpkg source and scheduled for removal when the
-	// sidebar summary moves to vanilla DOM. 'unsafe-inline' is deliberately NOT in
-	// script-src; the inline onload hook was moved to app.js.
+	// @jsweb/ui :style binding require inline styles.
+	// script-src includes 'unsafe-eval' for the pinned @jsweb/ui@1.3.4 expression
+	// compiler, which builds :text/:style bindings with new Function and is blocked
+	// by CSP as eval. It is scoped to the pinned unpkg source; 'unsafe-inline' is
+	// deliberately NOT in script-src; the inline onload hook was moved to app.js.
 	csp = "default-src 'self'; script-src 'self' https://unpkg.com 'unsafe-eval'; " +
 		"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
 		"img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; " +
