@@ -64,7 +64,15 @@ const maxBodyBytes = 1 << 20
 const maxTextBytes = 64 * 1024
 
 // httpClient is an injectable HTTP client for tests.
-var httpClient = &http.Client{Timeout: clientTimeout}
+// CheckRedirect returns http.ErrUseLastResponse so redirects (307/308) are
+// never followed: the response surfaces as an error and API-key headers are
+// not re-sent to the redirect target.
+var httpClient = &http.Client{
+	Timeout: clientTimeout,
+	CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
 
 // doRequest performs a POST with a JSON body, enforcing the body size limit
 // and returning the body bytes (capped) or a typed ProviderError.

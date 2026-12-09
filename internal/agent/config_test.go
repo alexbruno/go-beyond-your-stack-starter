@@ -3,6 +3,7 @@ package agent
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -165,6 +166,69 @@ func TestValidateConfig(t *testing.T) {
 			wantKey:     "sk",
 			wantBaseURL: "https://example.com/v1",
 		},
+		{
+			name:     "gemini model with whitespace",
+			cfg:      Config{Provider: ProviderGemini, APIKey: "sk", Model: "gemini 4"},
+			wantErr:  true,
+			wantCode: "invalid_model",
+		},
+		{
+			name:     "gemini model with control character",
+			cfg:      Config{Provider: ProviderGemini, APIKey: "sk", Model: "gemini\x07"},
+			wantErr:  true,
+			wantCode: "invalid_model",
+		},
+		{
+			name:     "gemini model with question mark",
+			cfg:      Config{Provider: ProviderGemini, APIKey: "sk", Model: "gemini?x"},
+			wantErr:  true,
+			wantCode: "invalid_model",
+		},
+		{
+			name:     "gemini model with hash",
+			cfg:      Config{Provider: ProviderGemini, APIKey: "sk", Model: "gemini#x"},
+			wantErr:  true,
+			wantCode: "invalid_model",
+		},
+		{
+			name:     "gemini model over 200 runes",
+			cfg:      Config{Provider: ProviderGemini, APIKey: "sk", Model: strings.Repeat("a", 201)},
+			wantErr:  true,
+			wantCode: "invalid_model",
+		},
+		{
+			name:     "gemini model rejects slash",
+			cfg:      Config{Provider: ProviderGemini, APIKey: "sk", Model: "org/model"},
+			wantErr:  true,
+			wantCode: "invalid_model",
+		},
+		{
+			name:        "custom model allows slash",
+			cfg:         Config{Provider: ProviderCustom, APIKey: "sk", Model: "org/model", BaseURL: "https://example.com"},
+			wantErr:     false,
+			wantModel:   "org/model",
+			wantKey:     "sk",
+			wantBaseURL: "https://example.com",
+		},
+		{
+			name:     "custom model with whitespace rejected",
+			cfg:      Config{Provider: ProviderCustom, APIKey: "sk", Model: "org model", BaseURL: "https://example.com"},
+			wantErr:  true,
+			wantCode: "invalid_model",
+		},
+		{
+			name:     "openai model with question mark rejected",
+			cfg:      Config{Provider: ProviderOpenAI, APIKey: "sk", Model: "gpt?x"},
+			wantErr:  true,
+			wantCode: "invalid_model",
+		},
+		{
+			name:      "anthropic model allows slash",
+			cfg:       Config{Provider: ProviderAnthropic, APIKey: "sk", Model: "org/model"},
+			wantErr:   false,
+			wantModel: "org/model",
+			wantKey:   "sk",
+		},
 	}
 
 	for _, tc := range cases {
@@ -193,6 +257,43 @@ func TestValidateConfig(t *testing.T) {
 			// base URL normalized for custom
 			if tc.cfg.Provider == ProviderCustom && gotCfg.BaseURL != tc.wantBaseURL {
 				t.Fatalf("expected baseURL %q, got %q", tc.wantBaseURL, gotCfg.BaseURL)
+			}
+		})
+	}
+}
+
+func TestValidateBaseURL(t *testing.T) {
+	cases := []struct {
+		in   string
+		err  bool
+		code string
+	}{
+		{"https://", true, "invalid_base_url"},
+		{"http:///foo", true, "invalid_base_url"},
+		{"https://api.example.com/v1", false, ""},
+		{"http://127.0.0.1:11434", false, ""},
+		{"https://user@example.com", true, "invalid_base_url"},
+		{"https://example.com?x=1", true, "invalid_base_url"},
+		{"https://example.com#frag", true, "invalid_base_url"},
+		{"ftp://example.com", true, "invalid_base_url"},
+		{"not-a-url", true, "invalid_base_url"},
+		{"", true, "invalid_base_url"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.in, func(t *testing.T) {
+			err := validateBaseURL(tc.in)
+			if tc.err {
+				if err == nil {
+					t.Fatalf("expected error for %q, got nil", tc.in)
+				}
+				var ve ValidationError
+				if ok := AsValidationErrorFunc(err, &ve); !ok || ve.Code != tc.code {
+					t.Fatalf("expected code %s for %q, got %v", tc.code, tc.in, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error for %q: %v", tc.in, err)
 			}
 		})
 	}

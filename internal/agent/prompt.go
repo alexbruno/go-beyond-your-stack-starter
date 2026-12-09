@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/alexbruno/go-beyond-your-stack-starter/internal/domain"
@@ -82,7 +83,11 @@ func suggestUserPrompt(goalType string, description string, profile domain.Profi
 func replanUserPrompt(profile domain.Profile, path domain.PathView, adaptation *AdaptationSummary) string {
 	var b strings.Builder
 	b.WriteString("TASK: adaptive_replanning\n")
-	b.WriteString(fmt.Sprintf("state=%s steps=%d completed=%d/%d nextStepId=%v\n", path.State, path.TotalCount, path.CompletedCount, path.TotalCount, path.NextStepID))
+	nextStepID := "none"
+	if path.NextStepID != nil {
+		nextStepID = strconv.Itoa(*path.NextStepID)
+	}
+	b.WriteString(fmt.Sprintf("state=%s steps=%d completed=%d/%d nextStepId=%s\n", path.State, path.TotalCount, path.CompletedCount, path.TotalCount, nextStepID))
 	if profile.Goal != nil {
 		b.WriteString(fmt.Sprintf("goal: type=%s description=%q\n", profile.Goal.Type, profile.Goal.Description))
 	}

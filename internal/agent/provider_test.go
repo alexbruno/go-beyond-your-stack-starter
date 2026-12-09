@@ -265,3 +265,33 @@ func TestNewProvider(t *testing.T) {
 		t.Fatal("expected error for unknown provider")
 	}
 }
+
+// TestHTTPClientNoRedirect asserts that a 307/308 redirect is never followed:
+// httpClient returns an error (CheckRedirect -> http.ErrUseLastResponse) and
+// the redirect target is never hit, so API-key headers are not re-sent.
+// It uses the real package httpClient, which carries the redirect policy.
+func TestHTTPClientNoRedirect(t *testing.T) {
+	secondHit := false
+	secondSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		secondHit = true
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"unreachable"}}]}`))
+	}))
+	defer secondSrv.Close()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Connection: close so the aborted redirect response does not leave a
+		// keep-alive connection open that would block srv.Close().
+		w.Header().Set("Connection", "close")
+		http.Redirect(w, r, secondSrv.URL, http.StatusTemporaryRedirect)
+	}))
+	defer srv.Close()
+
+	p := OpenAI{APIKey: sentinelKey(), Model: "m", endpoint: srv.URL + "/v1/chat/completions"}
+	if _, err := p.Generate(context.Background(), "s", "u"); err == nil {
+		t.Fatal("expected error for 307 redirect, got nil")
+	}
+	if secondHit {
+		t.Fatal("redirect was followed; second server received a request")
+	}
+}

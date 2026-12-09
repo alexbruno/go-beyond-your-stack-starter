@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
 	"strings"
 )
 
 // geminiEndpoint builds the Gemini generateContent endpoint for a model.
+// The model is path-escaped as defense in depth; ValidateConfig is the
+// primary gate and rejects path-segment characters for Gemini.
 func geminiEndpoint(model string) string {
-	return "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent"
+	return "https://generativelanguage.googleapis.com/v1beta/models/" + url.PathEscape(model) + ":generateContent"
 }
 
 // geminiRequest is the Gemini generateContent request body.

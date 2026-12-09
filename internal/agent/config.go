@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/alexbruno/go-beyond-your-stack-starter/internal/domain"
 )
@@ -227,6 +229,13 @@ func ValidateConfig(c Config, existingProvider ProviderID, existingKey string) (
 		c.Model = defaultModelFor(c.Provider)
 	}
 
+	// Model validation (post-trim, post-default). Empty is handled above
+	// (Custom errors, built-ins get a default); everything below rejects
+	// malformed names for every provider.
+	if err := validateModel(c.Provider, c.Model); err != nil {
+		return Config{}, err
+	}
+
 	// API key: empty keeps the existing key only for the same provider; otherwise missing.
 	if c.APIKey == "" {
 		if c.Provider != existingProvider || existingKey == "" {
@@ -281,6 +290,35 @@ func validateBaseURL(raw string) error {
 	}
 	if u.Fragment != "" {
 		return ValidationError{Code: "invalid_base_url", Field: "baseUrl", Message: "base URL must not contain a fragment"}
+	}
+	// Require a non-empty host: "https://" and "http:///foo" must be rejected.
+	if u.Host == "" || u.Hostname() == "" {
+		return ValidationError{Code: "invalid_base_url", Field: "baseUrl", Message: "base URL must include a non-empty host"}
+	}
+	return nil
+}
+
+// validateModel checks a model name after trimming and default application.
+// Whitespace, Unicode control characters, '?', '#', and names longer than
+// 200 runes are rejected for every provider. Gemini additionally rejects '/'
+// because its model is a path segment in the endpoint URL; Custom/OpenAI/
+// Anthropic may use "provider/model" style names that are body-encoded.
+func validateModel(provider ProviderID, model string) error {
+	if utf8.RuneCountInString(model) > 200 {
+		return ValidationError{Code: "invalid_model", Field: "model", Message: "model name must not exceed 200 runes"}
+	}
+	for _, r := range model {
+		switch {
+		case unicode.IsSpace(r):
+			return ValidationError{Code: "invalid_model", Field: "model", Message: "model name must not contain whitespace"}
+		case unicode.IsControl(r):
+			return ValidationError{Code: "invalid_model", Field: "model", Message: "model name must not contain control characters"}
+		case r == '?', r == '#':
+			return ValidationError{Code: "invalid_model", Field: "model", Message: "model name must not contain '?' or '#'"}
+		}
+	}
+	if provider == ProviderGemini && strings.ContainsRune(model, '/') {
+		return ValidationError{Code: "invalid_model", Field: "model", Message: "gemini model must not contain '/'; it is a path segment"}
 	}
 	return nil
 }
