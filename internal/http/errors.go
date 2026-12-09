@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 )
 
@@ -56,7 +57,12 @@ func writeError(w http.ResponseWriter, code, message string) {
 	_ = writeJSON(w, status, errorEnvelope{Error: apiError{Code: code, Message: message}})
 }
 
-// writeInternal writes a generic 500 with no detail leaked to the client.
-func writeInternal(w http.ResponseWriter) {
+// writeInternal writes a generic 500 envelope and logs the sanitized error
+// (method + path + error). It never logs request bodies, headers, API keys, or
+// config values.
+func writeInternal(w http.ResponseWriter, r *http.Request, err error) {
+	if err != nil {
+		log.Printf("internal error: %s %s: %v", r.Method, r.URL.Path, err)
+	}
 	writeError(w, "internal_error", "unexpected failure")
 }

@@ -47,12 +47,12 @@ func (h *handlers) handleAgentStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	input, err := h.snapshotInput()
 	if err != nil {
-		writeInternal(w)
+		writeInternal(w, r, err)
 		return
 	}
 	status, err := h.agentSvc.Status(input)
 	if err != nil {
-		writeInternal(w)
+		writeInternal(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, status)
@@ -69,14 +69,14 @@ func (h *handlers) handleAgentConfig(w http.ResponseWriter, r *http.Request) {
 
 	input, err := h.snapshotInput()
 	if err != nil {
-		writeInternal(w)
+		writeInternal(w, r, err)
 		return
 	}
 
 	if r.Method == http.MethodDelete {
 		status, err := h.agentSvc.ClearConfig(input)
 		if err != nil {
-			writeInternal(w)
+			writeInternal(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, status)
@@ -109,7 +109,7 @@ func (h *handlers) handleAgentConfig(w http.ResponseWriter, r *http.Request) {
 			writeError(w, verr.Code, verr.Message)
 			return
 		}
-		writeInternal(w)
+		writeInternal(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, status)
@@ -122,7 +122,7 @@ func (h *handlers) handleAgentPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	input, err := h.snapshotInput()
 	if err != nil {
-		writeInternal(w)
+		writeInternal(w, r, err)
 		return
 	}
 	body, err := io.ReadAll(r.Body)
@@ -137,7 +137,7 @@ func (h *handlers) handleAgentPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := h.agentSvc.Plan(r.Context(), input, req.SimulateFailure)
 	if err != nil {
-		writeInternal(w)
+		writeInternal(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -150,7 +150,7 @@ func (h *handlers) handleAgentSuggest(w http.ResponseWriter, r *http.Request) {
 	}
 	input, err := h.snapshotInput()
 	if err != nil {
-		writeInternal(w)
+		writeInternal(w, r, err)
 		return
 	}
 	body, err := io.ReadAll(r.Body)
@@ -168,12 +168,12 @@ func (h *handlers) handleAgentSuggest(w http.ResponseWriter, r *http.Request) {
 			writeError(w, verr.Code, verr.Message)
 			return
 		}
-		writeInternal(w)
+		writeInternal(w, r, err)
 		return
 	}
 	result, err := h.agentSvc.Suggest(r.Context(), input, req.GoalType, req.Description, req.SimulateFailure)
 	if err != nil {
-		writeInternal(w)
+		writeInternal(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -186,7 +186,7 @@ func (h *handlers) handleAgentReplan(w http.ResponseWriter, r *http.Request) {
 	}
 	input, err := h.snapshotInput()
 	if err != nil {
-		writeInternal(w)
+		writeInternal(w, r, err)
 		return
 	}
 	body, err := io.ReadAll(r.Body)
@@ -202,7 +202,7 @@ func (h *handlers) handleAgentReplan(w http.ResponseWriter, r *http.Request) {
 	input.Adaptation = req.Adaptation
 	result, err := h.agentSvc.Replan(r.Context(), input, req.SimulateFailure)
 	if err != nil {
-		writeInternal(w)
+		writeInternal(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, result)

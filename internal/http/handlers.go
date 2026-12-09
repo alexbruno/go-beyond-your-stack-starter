@@ -67,7 +67,7 @@ func (h *handlers) handleProfile(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		p, err := h.svc.Profile()
 		if err != nil {
-			writeInternal(w)
+			writeInternal(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, p)
@@ -99,7 +99,7 @@ func (h *handlers) handleProfile(w http.ResponseWriter, r *http.Request) {
 			writeError(w, verr.Code, verr.Message)
 			return
 		}
-		writeInternal(w)
+		writeInternal(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, p)
@@ -112,7 +112,7 @@ func (h *handlers) handleGap(w http.ResponseWriter, r *http.Request) {
 	}
 	gv, err := h.svc.Gap()
 	if err != nil {
-		writeInternal(w)
+		writeInternal(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, gapResponse{
@@ -147,7 +147,7 @@ func (h *handlers) handleGapOverrides(w http.ResponseWriter, r *http.Request) {
 			writeError(w, verr.Code, verr.Message)
 			return
 		}
-		writeInternal(w)
+		writeInternal(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, gapResponse{
@@ -165,7 +165,7 @@ func (h *handlers) handlePath(w http.ResponseWriter, r *http.Request) {
 	}
 	pv, err := h.svc.Path()
 	if err != nil {
-		writeInternal(w)
+		writeInternal(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, pv)
@@ -219,7 +219,7 @@ func (h *handlers) handleStep(w http.ResponseWriter, r *http.Request) {
 			writeError(w, verr.Code, verr.Message)
 			return
 		}
-		writeInternal(w)
+		writeInternal(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, pv)
@@ -254,7 +254,7 @@ func (h *handlers) handleStepNote(w http.ResponseWriter, r *http.Request, idStr 
 			writeError(w, verr.Code, verr.Message)
 			return
 		}
-		writeInternal(w)
+		writeInternal(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, pv)
@@ -277,7 +277,7 @@ func (h *handlers) handleStepPromote(w http.ResponseWriter, r *http.Request, idS
 			writeError(w, verr.Code, verr.Message)
 			return
 		}
-		writeInternal(w)
+		writeInternal(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, promoteResponse{

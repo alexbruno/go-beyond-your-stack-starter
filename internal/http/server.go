@@ -5,12 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net"
 	"net/http"
 	"net/url"
 	"os/signal"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
@@ -87,18 +89,32 @@ func (r *statusRecorder) WriteHeader(code int) {
 	r.ResponseWriter.WriteHeader(code)
 }
 
+// Write marks the response as written (status 200 when no explicit
+// WriteHeader was called) so a handler that writes a body without an explicit
+// WriteHeader still counts as "wrote" for panic recovery.
+func (r *statusRecorder) Write(p []byte) (int, error) {
+	if !r.wrote {
+		r.status = http.StatusOK
+		r.wrote = true
+	}
+	return r.ResponseWriter.Write(p)
+}
+
 func withMiddleware(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Panic recovery.
-		defer func() {
-			if rec := recover(); rec != nil {
-				log.Printf("panic: %v", rec)
-				writeInternal(w)
-			}
-		}()
-
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		start := time.Now()
+
+		// Panic recovery: rec is declared before the deferred recover so the
+		// defer can inspect rec.wrote.
+		defer func() {
+			if p := recover(); p != nil {
+				log.Printf("panic: %v\n%s", p, debug.Stack())
+				if !rec.wrote {
+					writeInternal(rec, r, fmt.Errorf("panic: %v", p))
+				}
+			}
+		}()
 
 		// Baseline security headers on every response, including error responses,
 		// so 413/415/403/404/405 carry them. Set before reading the body.
@@ -232,10 +248,21 @@ func handleNotFoundAPI(w http.ResponseWriter, r *http.Request) {
 	writeError(w, "not_found", "unknown path")
 }
 
-// Run starts the HTTP server and shuts down gracefully on SIGINT/SIGTERM.
+// Run starts the HTTP server, listens on addr, and shuts down gracefully on
+// ctx.Done(). It waits for srv.Shutdown to finish (5s timeout) before
+// returning, and returns a shutdown error if one occurred.
 func Run(ctx context.Context, addr string, handler http.Handler) error {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("listen %s: %w", addr, err)
+	}
+	return serve(ctx, ln, handler)
+}
+
+// serve runs the http.Server on ln and shuts down gracefully when ctx is
+// cancelled. It blocks until Serve returns and Shutdown completes.
+func serve(ctx context.Context, ln net.Listener, handler http.Handler) error {
 	srv := &http.Server{
-		Addr:              addr,
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       10 * time.Second,
@@ -244,16 +271,20 @@ func Run(ctx context.Context, addr string, handler http.Handler) error {
 		IdleTimeout:  120 * time.Second,
 	}
 
+	shutdownDone := make(chan error, 1)
 	go func() {
 		<-ctx.Done()
-		_ = srv.Shutdown(context.Background())
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		shutdownDone <- srv.Shutdown(shutdownCtx)
 	}()
 
-	log.Printf("listening on %s", addr)
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	log.Printf("listening on %s", ln.Addr())
+	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
-	return nil
+	// Wait for Shutdown to finish and surface its error.
+	return <-shutdownDone
 }
 
 // SignalContext returns a context cancelled on SIGINT/SIGTERM.
