@@ -199,7 +199,7 @@ function clearErrorFeedback() {
   }
 }
 
-function showFeedback(kind, message) {
+function showFeedback(kind, message, sticky = false) {
   if (!message) {
     clearFeedback();
     return;
@@ -236,8 +236,10 @@ function showFeedback(kind, message) {
     fb.setAttribute("aria-live", "polite");
   }
   fb.setAttribute("aria-hidden", "false");
-  const delay = kind === "error" ? 6000 : 4000;
-  feedbackTimer = setTimeout(clearFeedback, delay);
+  if (!sticky) {
+    const delay = kind === "error" ? 6000 : 4000;
+    feedbackTimer = setTimeout(clearFeedback, delay);
+  }
 }
 
 // All client network calls go through fetchJSON so the global activity
@@ -2102,22 +2104,59 @@ window.__initSummary = function () {
 //   1. Script already executed when app.js runs → window.jsweb.ui exists,
 //      initialize immediately.
 //   2. Script still loading → attach load listener, initialize on load.
-// If the script never loads (network failure), the summary is left unenhanced;
-// nothing throws and the rest of the page keeps working.
+// If the script never loads (network failure, DNS, CDN outage, SRI failure),
+// show a persistent toast explaining the problem; nothing throws and the rest
+// of the page keeps working.
 const jswebUiScript = document.getElementById("jsweb-ui-script");
+let libraryLoadTimer = null;
+let libraryErrorShown = false;
+
+function showLibraryLoadError() {
+  if (libraryErrorShown) return;
+  libraryErrorShown = true;
+  showFeedback("error", "Connection error: could not load the required interface libraries. Check your internet connection and refresh the page.", true);
+}
+
 function initJswebUi() {
   if (window.__jswebUiLoaded) return;
   window.__jswebUiLoaded = true;
   if (typeof window.__initSummary === "function") window.__initSummary();
 }
+
+function handleJswebUiLoad() {
+  if (libraryLoadTimer) {
+    clearTimeout(libraryLoadTimer);
+    libraryLoadTimer = null;
+  }
+  // Slow but successful load: clear a stale library-error toast so the user
+  // isn't left with a false positive.
+  if (els.feedback.textContent.includes("required interface libraries")) {
+    clearFeedback();
+    libraryErrorShown = false;
+  }
+  initJswebUi();
+}
+
 if (jswebUiScript) {
   if (window.jsweb && window.jsweb.ui) {
     initJswebUi();
   } else {
-    jswebUiScript.addEventListener("load", initJswebUi);
+    jswebUiScript.addEventListener("load", handleJswebUiLoad);
     jswebUiScript.addEventListener("error", () => {
-      // Leave the summary unenhanced; do not throw.
+      if (libraryLoadTimer) {
+        clearTimeout(libraryLoadTimer);
+        libraryLoadTimer = null;
+      }
+      showLibraryLoadError();
     });
+    // Fallback: the script may have failed before this listener was
+    // registered. If the library is still unavailable after 6s, report it.
+    libraryLoadTimer = setTimeout(() => {
+      libraryLoadTimer = null;
+      if (!(window.jsweb && window.jsweb.ui)) {
+        showLibraryLoadError();
+      }
+    }, 6000);
   }
 }
 
