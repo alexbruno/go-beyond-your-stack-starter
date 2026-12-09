@@ -32,6 +32,8 @@ func statusFor(code string) int {
 		return http.StatusUnsupportedMediaType
 	case "method_not_allowed":
 		return http.StatusMethodNotAllowed
+	case "forbidden":
+		return http.StatusForbidden
 	case "not_found", "step_not_found":
 		return http.StatusNotFound
 	case "internal_error":

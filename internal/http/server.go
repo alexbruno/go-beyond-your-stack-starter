@@ -7,8 +7,11 @@ import (
 	"errors"
 	"io"
 	"log"
+	"net"
 	"net/http"
+	"net/url"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -19,6 +22,29 @@ import (
 
 const (
 	maxBodyBytes = 1 << 20 // 1 MiB
+
+	// csp is the baseline Content-Security-Policy applied to every response.
+	// style-src keeps 'unsafe-inline' because the inline <style> block and the
+	// @jsweb/ui :style binding require inline styles (documented in SPEC/ARCHITECT review).
+	// script-src includes 'unsafe-eval' (AR-8): the pinned @jsweb/ui@1.3.4 expression
+	// compiler builds :text/:style bindings with new Function, which CSP blocks as eval.
+	// It is kept scoped to the pinned unpkg source and scheduled for removal when the
+	// sidebar summary moves to vanilla DOM. 'unsafe-inline' is deliberately NOT in
+	// script-src; the inline onload hook was moved to app.js.
+	csp = "default-src 'self'; script-src 'self' https://unpkg.com 'unsafe-eval'; " +
+		"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+		"img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; " +
+		"connect-src 'self'; frame-ancestors 'none'; object-src 'none'; " +
+		"base-uri 'self'; form-action 'self'"
+
+	// loopbackHost1/2/3 are the Host hostnames the loopback-bound server trusts.
+	// The port is NOT part of the trust decision: the server only ever binds
+	// loopback, so any port on 127.0.0.1/localhost/[::1] is local. IPv6 is stored
+	// without brackets because hostAllowed strips surrounding brackets before
+	// comparison.
+	loopbackHost1 = "127.0.0.1"
+	loopbackHost2 = "localhost"
+	loopbackHost3 = "::1"
 )
 
 // New builds the mux with all routes and middleware.
@@ -74,6 +100,28 @@ func withMiddleware(next http.HandlerFunc) http.HandlerFunc {
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		start := time.Now()
 
+		// Baseline security headers on every response, including error responses,
+		// so 413/415/403/404/405 carry them. Set before reading the body.
+		setSecurityHeaders(rec)
+
+		// Host/Origin/Sec-Fetch-Site guard for the /api/ surface.
+		// The server is loopback-bound (D4), so a foreign Host or cross-site
+		// mutating request is rejected with 403 before the body is processed.
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			if !hostAllowed(r) {
+				writeError(rec, "forbidden", "request blocked by Host allowlist")
+				logRequest(r, rec.status, time.Since(start))
+				return
+			}
+			if r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodDelete {
+				if !mutationOriginAllowed(r) {
+					writeError(rec, "forbidden", "request blocked by Origin/Sec-Fetch-Site guard")
+					logRequest(r, rec.status, time.Since(start))
+					return
+				}
+			}
+		}
+
 		// Body limit: read the whole body capped at 1 MiB. Exactly 1 MiB passes;
 		// anything larger fails with 413.
 		limited := http.MaxBytesReader(rec, r.Body, maxBodyBytes)
@@ -101,6 +149,74 @@ func withMiddleware(next http.HandlerFunc) http.HandlerFunc {
 		next(rec, r)
 		logRequest(r, rec.status, time.Since(start))
 	}
+}
+
+// setSecurityHeaders applies baseline browser-security headers to every response.
+func setSecurityHeaders(w http.ResponseWriter) {
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("X-Frame-Options", "DENY")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Content-Security-Policy", csp)
+}
+
+// hostAllowed reports whether the Host hostname is loopback (127.0.0.1,
+// localhost, or [::1]). The port is not part of the trust decision because the
+// server is loopback-bound (D4); only the hostname matters. net.SplitHostPort
+// is used with a fallback for requests that carry no port.
+func hostAllowed(r *http.Request) bool {
+	host := r.Host
+	if host == "" {
+		return false
+	}
+	hostname, _, err := net.SplitHostPort(host)
+	if err != nil {
+		// No port present (e.g. curl without a port); treat the whole value as
+		// the hostname and compare it directly.
+		hostname = host
+	}
+	return isLoopbackHostname(hostname)
+}
+
+// isLoopbackHostname compares a hostname against the trusted loopback set
+// case-insensitively (strings.EqualFold) so "127.0.0.1", "127.0.0.1", and
+// "LOCALHOST" all match. IPv6 loopback may arrive with or without surrounding
+// brackets ("[::1]" vs "::1"), so brackets are stripped before comparison.
+func isLoopbackHostname(hostname string) bool {
+	hostname = strings.Trim(hostname, "[]")
+	return strings.EqualFold(hostname, loopbackHost1) ||
+		strings.EqualFold(hostname, loopbackHost2) ||
+		strings.EqualFold(hostname, loopbackHost3)
+}
+
+// mutationOriginAllowed reports whether a mutating /api/ request passes the
+// Origin/Sec-Fetch-Site guard. It rejects:
+//   - Sec-Fetch-Site of cross-site or same-site,
+//   - an Origin header whose hostname is not loopback (including "null"),
+//
+// and allows requests with neither Origin nor Sec-Fetch-Site (curl/CLI)
+// when Host is loopback (already checked by hostAllowed).
+func mutationOriginAllowed(r *http.Request) bool {
+	site := r.Header.Get("Sec-Fetch-Site")
+	if site == "cross-site" || site == "same-site" {
+		return false
+	}
+
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		// No Origin and no (rejected) Sec-Fetch-Site: curl/CLI-style request.
+		return true
+	}
+
+	u, err := url.Parse(origin)
+	if err != nil {
+		// Unparseable Origin, including "null", is rejected.
+		return false
+	}
+	if u.Hostname() == "" {
+		// "origin: null" or an opaque origin has no hostname -> reject.
+		return false
+	}
+	return isLoopbackHostname(u.Hostname())
 }
 
 func hasPrefix(s, prefix string) bool {

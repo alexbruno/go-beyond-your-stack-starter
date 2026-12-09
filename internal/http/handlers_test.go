@@ -51,6 +51,10 @@ func req(method, path string, body any) *http.Request {
 	}
 	req, _ := http.NewRequest(method, path, r)
 	req.Header.Set("Content-Type", "application/json")
+	// httptest requests carry no Host by default; the Host/Origin guard
+	// (AC-4) requires a loopback Host, so set one explicitly here. This does
+	// not weaken the guard — production requests always carry Host.
+	req.Host = "127.0.0.1:8080"
 	return req
 }
 
@@ -214,6 +218,7 @@ func TestMalformedJSONAndMediaType(t *testing.T) {
 
 	r, _ := http.NewRequest("PUT", "/api/profile", strings.NewReader("{not json"))
 	r.Header.Set("Content-Type", "application/json")
+	r.Host = "127.0.0.1:8080"
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, r)
 	if w.Code != 400 || codeOf(t, w) != "invalid_json" {
@@ -227,6 +232,7 @@ func TestMalformedJSONAndMediaType(t *testing.T) {
 
 	r, _ = http.NewRequest("PUT", "/api/profile", strings.NewReader(`{"skills":[],"goal":null}`))
 	r.Header.Set("Content-Type", "text/plain")
+	r.Host = "127.0.0.1:8080"
 	w = httptest.NewRecorder()
 	mux.ServeHTTP(w, r)
 	if w.Code != 415 || codeOf(t, w) != "unsupported_media_type" {
@@ -352,6 +358,7 @@ func TestTrailingJSONRejected(t *testing.T) {
 	for _, body := range cases {
 		r, _ := http.NewRequest("PUT", "/api/profile", strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/json")
+		r.Host = "127.0.0.1:8080"
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, r)
 		if w.Code != 400 || codeOf(t, w) != "invalid_json" {
@@ -366,6 +373,7 @@ func TestTrailingWhitespaceAccepted(t *testing.T) {
 
 	r, _ := http.NewRequest("PUT", "/api/profile", strings.NewReader(`{"skills":[],"goal":null}   `))
 	r.Header.Set("Content-Type", "application/json")
+	r.Host = "127.0.0.1:8080"
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, r)
 	if w.Code != 200 {
@@ -393,6 +401,7 @@ func TestNonObjectBodyRejected(t *testing.T) {
 	for _, tc := range cases {
 		r, _ := http.NewRequest("PUT", tc.path, strings.NewReader(tc.body))
 		r.Header.Set("Content-Type", "application/json")
+		r.Host = "127.0.0.1:8080"
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, r)
 		if w.Code != 400 || codeOf(t, w) != "invalid_json" {
@@ -413,6 +422,7 @@ func TestBodyLimitBoundary(t *testing.T) {
 	body := `{"skills":[],"goal":null,"padding":"` + string(over) + `"}`
 	r, _ := http.NewRequest("PUT", "/api/profile", strings.NewReader(body))
 	r.Header.Set("Content-Type", "application/json")
+	r.Host = "127.0.0.1:8080"
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, r)
 	if w.Code != 413 || codeOf(t, w) != "request_too_large" {
@@ -633,6 +643,7 @@ func TestPathStepNonObjectAndTrailing(t *testing.T) {
 	for _, body := range []string{`null`, `[]`, `"x"`, `123`, `true`} {
 		r, _ := http.NewRequest("PUT", "/api/path/steps/33", strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/json")
+		r.Host = "127.0.0.1:8080"
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, r)
 		if w.Code != 400 || codeOf(t, w) != "invalid_json" {
@@ -643,6 +654,7 @@ func TestPathStepNonObjectAndTrailing(t *testing.T) {
 	// Trailing JSON.
 	r, _ := http.NewRequest("PUT", "/api/path/steps/33", strings.NewReader(`{"completed":true}]`))
 	r.Header.Set("Content-Type", "application/json")
+	r.Host = "127.0.0.1:8080"
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, r)
 	if w.Code != 400 || codeOf(t, w) != "invalid_json" {
@@ -771,6 +783,7 @@ func TestPathStepNoteValidation(t *testing.T) {
 	// Non-object and trailing JSON rejected.
 	r, _ := http.NewRequest("POST", "/api/path/steps/33/notes", strings.NewReader(`{"text":"hi"}]`))
 	r.Header.Set("Content-Type", "application/json")
+	r.Host = "127.0.0.1:8080"
 	w = httptest.NewRecorder()
 	mux.ServeHTTP(w, r)
 	if w.Code != 400 || codeOf(t, w) != "invalid_json" {
@@ -941,5 +954,235 @@ func TestPathStepPromoteMethodNotAllowed(t *testing.T) {
 	w = exec(mux, "DELETE", "/api/path/steps/33/promote", nil)
 	if w.Code != 405 || codeOf(t, w) != "method_not_allowed" {
 		t.Fatalf("expected 405 method_not_allowed, got %d %s", w.Code, codeOf(t, w))
+	}
+}
+
+func TestSecurityHeadersNormalResponse(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax, nil)
+	w := exec(mux, "GET", "/api/taxonomy", nil)
+	if w.Code != 200 {
+		t.Fatalf("expected 200, got %d", w.Code)
+	}
+	if got := w.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Fatalf("expected X-Content-Type-Options: nosniff, got %q", got)
+	}
+	if got := w.Header().Get("X-Frame-Options"); got != "DENY" {
+		t.Fatalf("expected X-Frame-Options: DENY, got %q", got)
+	}
+	if got := w.Header().Get("Referrer-Policy"); got != "no-referrer" {
+		t.Fatalf("expected Referrer-Policy: no-referrer, got %q", got)
+	}
+	csp := w.Header().Get("Content-Security-Policy")
+	if csp == "" {
+		t.Fatal("expected Content-Security-Policy header")
+	}
+	for _, want := range []string{
+		"default-src 'self'",
+		"script-src 'self' https://unpkg.com 'unsafe-eval'",
+		"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+		"img-src 'self' data:",
+		"font-src 'self' https://fonts.gstatic.com",
+		"connect-src 'self'",
+		"frame-ancestors 'none'",
+		"object-src 'none'",
+		"base-uri 'self'",
+		"form-action 'self'",
+	} {
+		if !strings.Contains(csp, want) {
+			t.Fatalf("CSP missing %q, got %q", want, csp)
+		}
+	}
+	// 'unsafe-inline' must NOT appear in script-src (the inline onload hook moved to app.js).
+	// It may legitimately appear in style-src, so scope the check to the script-src directive.
+	scriptSrc := ""
+	if i := strings.Index(csp, "script-src"); i >= 0 {
+		if j := strings.Index(csp[i:], ";"); j >= 0 {
+			scriptSrc = csp[i : i+j]
+		} else {
+			scriptSrc = csp[i:]
+		}
+	}
+	if strings.Contains(scriptSrc, "'unsafe-inline'") {
+		t.Fatalf("script-src must not contain 'unsafe-inline', got %q", csp)
+	}
+}
+
+func TestSecurityHeadersErrorResponse(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax, nil)
+	w := exec(mux, "GET", "/api/nope", nil)
+	if w.Code != 404 {
+		t.Fatalf("expected 404, got %d", w.Code)
+	}
+	if got := w.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Fatalf("expected X-Content-Type-Options: nosniff on error, got %q", got)
+	}
+	if got := w.Header().Get("X-Frame-Options"); got != "DENY" {
+		t.Fatalf("expected X-Frame-Options: DENY on error, got %q", got)
+	}
+	if got := w.Header().Get("Referrer-Policy"); got != "no-referrer" {
+		t.Fatalf("expected Referrer-Policy: no-referrer on error, got %q", got)
+	}
+	csp := w.Header().Get("Content-Security-Policy")
+	if csp == "" {
+		t.Fatal("expected Content-Security-Policy header on error")
+	}
+	if !strings.Contains(csp, "frame-ancestors 'none'") {
+		t.Fatalf("CSP missing frame-ancestors 'none' on error, got %q", csp)
+	}
+}
+
+// apiConfigBody returns a valid gemini config body used by the guard tests.
+func apiConfigBody() string {
+	return `{"provider":"gemini","apiKey":"k","model":"m"}`
+}
+
+func putAgentConfig(mux *http.ServeMux, extra map[string]string) *httptest.ResponseRecorder {
+	req, _ := http.NewRequest("PUT", "/api/agent/config", strings.NewReader(apiConfigBody()))
+	req.Header.Set("Content-Type", "application/json")
+	req.Host = "127.0.0.1:8080"
+	for k, v := range extra {
+		req.Header.Set(k, v)
+	}
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	return w
+}
+
+func TestHostOriginGuardCrossSiteRejected(t *testing.T) {
+	svc, tax, agentSvc := newAgentTestSuite(t)
+	mux := New(svc, tax, agentSvc)
+	w := putAgentConfig(mux, map[string]string{"Sec-Fetch-Site": "cross-site"})
+	if w.Code != 403 {
+		t.Fatalf("expected 403 for cross-site, got %d %s", w.Code, w.Body.String())
+	}
+	if codeOf(t, w) != "forbidden" {
+		t.Fatalf("expected forbidden code, got %s", codeOf(t, w))
+	}
+}
+
+func TestHostOriginGuardSameSiteRejected(t *testing.T) {
+	svc, tax, agentSvc := newAgentTestSuite(t)
+	mux := New(svc, tax, agentSvc)
+	w := putAgentConfig(mux, map[string]string{"Sec-Fetch-Site": "same-site"})
+	if w.Code != 403 {
+		t.Fatalf("expected 403 for same-site, got %d %s", w.Code, w.Body.String())
+	}
+	if codeOf(t, w) != "forbidden" {
+		t.Fatalf("expected forbidden code, got %s", codeOf(t, w))
+	}
+}
+
+func TestHostOriginGuardForeignOriginRejected(t *testing.T) {
+	svc, tax, agentSvc := newAgentTestSuite(t)
+	mux := New(svc, tax, agentSvc)
+	w := putAgentConfig(mux, map[string]string{"Origin": "https://evil.com"})
+	if w.Code != 403 {
+		t.Fatalf("expected 403 for foreign Origin, got %d %s", w.Code, w.Body.String())
+	}
+	if codeOf(t, w) != "forbidden" {
+		t.Fatalf("expected forbidden code, got %s", codeOf(t, w))
+	}
+}
+
+func TestHostOriginGuardNullOriginRejected(t *testing.T) {
+	svc, tax, agentSvc := newAgentTestSuite(t)
+	mux := New(svc, tax, agentSvc)
+	w := putAgentConfig(mux, map[string]string{"Origin": "null"})
+	if w.Code != 403 {
+		t.Fatalf("expected 403 for Origin: null, got %d %s", w.Code, w.Body.String())
+	}
+	if codeOf(t, w) != "forbidden" {
+		t.Fatalf("expected forbidden code, got %s", codeOf(t, w))
+	}
+}
+
+func TestHostOriginGuardForeignHostRejected(t *testing.T) {
+	svc, tax, agentSvc := newAgentTestSuite(t)
+	mux := New(svc, tax, agentSvc)
+	req, _ := http.NewRequest("PUT", "/api/agent/config", strings.NewReader(apiConfigBody()))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", "http://127.0.0.1:8080")
+	req.Host = "attacker.com:8080"
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	if w.Code != 403 {
+		t.Fatalf("expected 403 for foreign Host, got %d %s", w.Code, w.Body.String())
+	}
+	if codeOf(t, w) != "forbidden" {
+		t.Fatalf("expected forbidden code, got %s", codeOf(t, w))
+	}
+}
+
+func TestHostOriginGuardLoopbackSameOriginAllowed(t *testing.T) {
+	svc, tax, agentSvc := newAgentTestSuite(t)
+	mux := New(svc, tax, agentSvc)
+	w := putAgentConfig(mux, map[string]string{"Origin": "http://127.0.0.1:8080"})
+	if w.Code == 403 {
+		t.Fatalf("expected loopback same-origin to be allowed, got 403 %s", w.Body.String())
+	}
+	if w.Code != 200 {
+		t.Fatalf("expected 200 for allowed same-origin, got %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestHostOriginGuardAbsentOriginAllowed(t *testing.T) {
+	svc, tax, agentSvc := newAgentTestSuite(t)
+	mux := New(svc, tax, agentSvc)
+	w := putAgentConfig(mux, nil)
+	if w.Code == 403 {
+		t.Fatalf("expected absent Origin/Sec-Fetch-Site to be allowed, got 403 %s", w.Body.String())
+	}
+	if w.Code != 200 {
+		t.Fatalf("expected 200 for allowed CLI-style request, got %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestHostOriginGuardGetForeignHostRejected(t *testing.T) {
+	svc, tax, _ := newAgentTestSuite(t)
+	mux := New(svc, tax, nil)
+	req, _ := http.NewRequest("GET", "/api/profile", nil)
+	req.Host = "attacker.com:8080"
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	if w.Code != 403 {
+		t.Fatalf("expected 403 for GET with foreign Host, got %d %s", w.Code, w.Body.String())
+	}
+	if codeOf(t, w) != "forbidden" {
+		t.Fatalf("expected forbidden code, got %s", codeOf(t, w))
+	}
+}
+
+func TestHostOriginGuardIPv6LoopbackHostAllowed(t *testing.T) {
+	svc, tax, agentSvc := newAgentTestSuite(t)
+	mux := New(svc, tax, agentSvc)
+	// req() sets a loopback Host and Content-Type; override the Host to IPv6.
+	r := req("GET", "/api/taxonomy", nil)
+	r.Host = "[::1]:8080"
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, r)
+	if w.Code == 403 {
+		t.Fatalf("expected IPv6 loopback Host to be allowed, got 403 %s", w.Body.String())
+	}
+	if w.Code != 200 {
+		t.Fatalf("expected 200 for IPv6 loopback Host, got %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestHostOriginGuardIPv6LoopbackOriginAllowed(t *testing.T) {
+	svc, tax, agentSvc := newAgentTestSuite(t)
+	mux := New(svc, tax, agentSvc)
+	req, _ := http.NewRequest("PUT", "/api/agent/config", strings.NewReader(apiConfigBody()))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", "http://[::1]:8080")
+	req.Host = "[::1]:8080"
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	if w.Code == 403 {
+		t.Fatalf("expected IPv6 loopback Origin to be allowed, got 403 %s", w.Body.String())
+	}
+	if w.Code != 200 {
+		t.Fatalf("expected 200 for IPv6 loopback Origin, got %d %s", w.Code, w.Body.String())
 	}
 }
