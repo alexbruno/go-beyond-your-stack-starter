@@ -359,6 +359,14 @@ func (s *Service) AddStepNote(skillID int, text string) (domain.PathView, error)
 
 	progress := cloneProgress(s.profile.Progress)
 	prog := progress[skillID]
+	if len(prog.Notes) >= domain.MaxStepNotes {
+		return domain.PathView{}, domain.ValidationError{
+			Code:    "invalid_note",
+			Field:   "text",
+			Message: fmt.Sprintf("note limit reached (%d per step)", domain.MaxStepNotes),
+		}
+	}
+
 	entry := domain.StepNote{
 		Text:      text,
 		CreatedAt: time.Now().UTC().Format(time.RFC3339),

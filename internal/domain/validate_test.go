@@ -87,6 +87,27 @@ func TestValidateProfileNegativeYears(t *testing.T) {
 	}
 }
 
+func TestValidateProfileYearsUpperBound(t *testing.T) {
+	tax := mustTax(t)
+
+	// Exactly MaxYears is accepted.
+	p := Profile{Skills: []ProfileSkill{{SkillID: 7, Level: Beginner, Years: MaxYears}}, Goal: nil}
+	if err := ValidateProfile(p, tax); err != nil {
+		t.Fatalf("expected valid at MaxYears (%d), got %v", MaxYears, err)
+	}
+
+	// MaxYears+1 is rejected.
+	p = Profile{Skills: []ProfileSkill{{SkillID: 7, Level: Beginner, Years: MaxYears + 1}}, Goal: nil}
+	err := ValidateProfile(p, tax)
+	if !IsValidationError(err) || err.(ValidationError).Code != "invalid_years" {
+		t.Fatalf("expected invalid_years for %d years, got %v", MaxYears+1, err)
+	}
+	ve, _ := AsValidationError(err)
+	if ve.Message != "years must be between 0 and 80" {
+		t.Fatalf("expected message 'years must be between 0 and 80', got %q", ve.Message)
+	}
+}
+
 func TestValidateProfileLongNote(t *testing.T) {
 	tax := mustTax(t)
 	p := Profile{Skills: []ProfileSkill{{SkillID: 7, Level: Beginner, Years: 1, Note: strings.Repeat("a", 281)}}, Goal: nil}

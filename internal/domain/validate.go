@@ -9,13 +9,18 @@ import (
 )
 
 const (
-	MaxNoteRunes        = 280
+	// MaxNoteRunes is the maximum length in runes for a skill note.
+	MaxNoteRunes = 280
+	// maxDescriptionRunes is the internal maximum description length in runes.
 	maxDescriptionRunes = 200
+	// MaxGoalDescriptionRunes is the maximum description length in runes for a
+	// goal. Exported so callers outside the domain package can validate goal text.
+	MaxGoalDescriptionRunes = maxDescriptionRunes
+	// MaxYears is the inclusive upper bound for a skill's years of experience.
+	MaxYears = 80
+	// MaxStepNotes is the maximum number of timeline notes per step.
+	MaxStepNotes = 200
 )
-
-// MaxGoalDescriptionRunes is the maximum description length in runes for a
-// goal. Exported so callers outside the domain package can validate goal text.
-var MaxGoalDescriptionRunes = maxDescriptionRunes
 
 // ValidGoalType reports whether t is a known goal type.
 func ValidGoalType(t GoalType) bool {
@@ -86,6 +91,9 @@ func ValidateProfile(p Profile, tax *Taxonomy) error {
 		}
 		if s.Years < 0 {
 			return invalidf("invalid_years", field+".years", "years must be an integer greater than or equal to 0")
+		}
+		if s.Years > MaxYears {
+			return invalidf("invalid_years", field+".years", "years must be between 0 and %d", MaxYears)
 		}
 		if utf8.RuneCountInString(s.Note) > MaxNoteRunes {
 			return invalidf("invalid_note", field+".note", "note must be at most %d runes", MaxNoteRunes)

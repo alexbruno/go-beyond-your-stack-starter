@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func sentinelKey() string {
@@ -30,14 +31,25 @@ func TestGeminiAdapter(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Fatalf("decode body: %v", err)
 		}
+		// System text goes through the dedicated systemInstruction field.
+		sys, _ := body["systemInstruction"].(map[string]any)
+		sysParts, _ := sys["parts"].([]any)
+		sysText, _ := sysParts[0].(map[string]any)["text"].(string)
+		if sysText != "system instruction" {
+			t.Errorf("expected systemInstruction text 'system instruction', got %q", sysText)
+		}
+		// Contents carries only the user text.
 		contents, _ := body["contents"].([]any)
 		if len(contents) != 1 {
 			t.Fatalf("expected 1 content, got %d", len(contents))
 		}
 		parts, _ := contents[0].(map[string]any)["parts"].([]any)
 		text, _ := parts[0].(map[string]any)["text"].(string)
-		if !strings.Contains(text, "system instruction") || !strings.Contains(text, "user prompt") {
-			t.Errorf("expected combined system+user text, got %q", text)
+		if text != "user prompt" {
+			t.Errorf("expected contents text 'user prompt', got %q", text)
+		}
+		if strings.Contains(text, "system instruction") {
+			t.Errorf("user text must not contain the system prefix")
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"text":"gemini plan text"}]}}]}`))
@@ -254,6 +266,35 @@ func TestProviderOversizedBody(t *testing.T) {
 	p := OpenAI{APIKey: sentinelKey(), Model: "m", endpoint: srv.URL}
 	if _, err := p.Generate(context.Background(), "s", "u"); err == nil || CategoryOf(err) != ErrProvider {
 		t.Fatalf("expected oversized provider error, got %v", err)
+	}
+}
+
+func TestTruncateUTF8KeepsRuneBoundary(t *testing.T) {
+	tests := []struct {
+		name string
+		text string
+		max  int
+		want string
+	}{
+		{"under limit, unchanged", "hello world", maxTextBytes, "hello world"},
+		{"exactly at limit", strings.Repeat("a", maxTextBytes), maxTextBytes, strings.Repeat("a", maxTextBytes)},
+		{"cut lands on rune start", strings.Repeat("a", maxTextBytes) + "é", maxTextBytes, strings.Repeat("a", maxTextBytes)},
+		{"backs up over continuation byte", strings.Repeat("a", maxTextBytes-1) + "é", maxTextBytes, strings.Repeat("a", maxTextBytes-1)},
+		{"empty", "", maxTextBytes, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := truncateUTF8(tt.text, tt.max)
+			if !utf8.ValidString(got) {
+				t.Fatalf("result %q is not valid UTF-8", got)
+			}
+			if len(got) > tt.max {
+				t.Fatalf("result is %d bytes, over max %d", len(got), tt.max)
+			}
+			if got != tt.want {
+				t.Errorf("truncateUTF8(%q, %d) = %q, want %q", tt.text, tt.max, got, tt.want)
+			}
+		})
 	}
 }
 

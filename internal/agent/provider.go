@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Provider is the consumer-owned LLM provider seam. Generate returns the raw
@@ -130,6 +131,20 @@ func doRequest(ctx context.Context, method, urlStr string, body io.Reader, heade
 // raw response body.
 type extractTextFunc func([]byte) (string, error)
 
+// truncateUTF8 cuts text at a UTF-8 rune boundary so the result is valid
+// UTF-8 and never longer than max bytes. It cuts at max and backs up at most
+// utf8.UTFMax-1 bytes while the cut lands on a continuation byte.
+func truncateUTF8(text string, max int) string {
+	if len(text) <= max {
+		return text
+	}
+	cut := max
+	for cut > 0 && !utf8.RuneStart(text[cut]) {
+		cut--
+	}
+	return text[:cut]
+}
+
 // generateJSON performs the request and extracts text, enforcing the 64 KiB
 // text limit and returning ErrInvalidResp on empty text.
 func generateJSON(ctx context.Context, urlStr string, body io.Reader, headers map[string]string, extract extractTextFunc) (string, error) {
@@ -145,9 +160,7 @@ func generateJSON(ctx context.Context, urlStr string, body io.Reader, headers ma
 	if text == "" {
 		return "", ProviderError{Category: ErrInvalidResp, Message: "empty provider response text"}
 	}
-	if len(text) > maxTextBytes {
-		text = text[:maxTextBytes]
-	}
+	text = truncateUTF8(text, maxTextBytes)
 	return text, nil
 }
 

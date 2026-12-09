@@ -44,17 +44,21 @@ func statusFor(code string) int {
 	}
 }
 
-// writeJSON writes a JSON response with the given status.
-func writeJSON(w http.ResponseWriter, status int, v any) error {
+// writeJSON writes a JSON response with the given status. After the headers
+// are written an encode error can no longer change the response, so it is
+// logged and discarded.
+func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
-	return json.NewEncoder(w).Encode(v)
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		log.Printf("write json: %v", err)
+	}
 }
 
 // writeError writes a coded error envelope.
 func writeError(w http.ResponseWriter, code, message string) {
 	status := statusFor(code)
-	_ = writeJSON(w, status, errorEnvelope{Error: apiError{Code: code, Message: message}})
+	writeJSON(w, status, errorEnvelope{Error: apiError{Code: code, Message: message}})
 }
 
 // writeInternal writes a generic 500 envelope and logs the sanitized error

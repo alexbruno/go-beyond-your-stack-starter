@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -81,7 +82,7 @@ func openAIGenerate(ctx context.Context, endpoint, apiKey, model, system, user s
 	headers := map[string]string{
 		"Authorization": "Bearer " + apiKey,
 	}
-	text, err := generateJSON(ctx, endpoint, strings.NewReader(string(data)), headers, extractOpenAIText)
+	text, err := generateJSON(ctx, endpoint, bytes.NewReader(data), headers, extractOpenAIText)
 	if err != nil {
 		return "", err
 	}

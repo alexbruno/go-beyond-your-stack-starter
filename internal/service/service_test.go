@@ -1,6 +1,7 @@
 package service
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -701,6 +702,54 @@ func TestServiceAddStepNoteTimelineAndValidation(t *testing.T) {
 	}
 	if !reflect.DeepEqual(pv2.Steps[0].Notes, notes) {
 		t.Fatalf("persisted notes mismatch: got %+v, want %+v", pv2.Steps[0].Notes, notes)
+	}
+}
+
+func TestServiceAddStepNoteCap(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{{SkillID: 7, Level: domain.Advanced, Years: 5}},
+		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
+		t.Fatal(err)
+	}
+	// Step 33 (Node.js) is an active path step.
+	if _, err := svc.UpdateStep(33, true, strPtr("done")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Add 199 notes -> accepted, 199 total.
+	for i := 0; i < 199; i++ {
+		if _, err := svc.AddStepNote(33, fmt.Sprintf("note %d", i)); err != nil {
+			t.Fatalf("note %d: unexpected error: %v", i, err)
+		}
+	}
+	prof, _ := svc.Profile()
+	if len(prof.Progress[33].Notes) != 199 {
+		t.Fatalf("expected 199 notes, got %d", len(prof.Progress[33].Notes))
+	}
+
+	// The 200th note is accepted.
+	if _, err := svc.AddStepNote(33, "note 199"); err != nil {
+		t.Fatalf("expected 200th note accepted, got %v", err)
+	}
+	prof, _ = svc.Profile()
+	if len(prof.Progress[33].Notes) != 200 {
+		t.Fatalf("expected 200 notes, got %d", len(prof.Progress[33].Notes))
+	}
+
+	// The 201st note is rejected; the timeline stays at 200 (no silent drop).
+	if _, err := svc.AddStepNote(33, "note 200"); err == nil {
+		t.Fatal("expected invalid_note for the 201st note")
+	} else if code(err) != "invalid_note" {
+		t.Fatalf("expected invalid_note, got %v", err)
+	}
+	prof, _ = svc.Profile()
+	if len(prof.Progress[33].Notes) != 200 {
+		t.Fatalf("expected timeline to stay at 200, got %d", len(prof.Progress[33].Notes))
 	}
 }
 

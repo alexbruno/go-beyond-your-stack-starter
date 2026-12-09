@@ -47,8 +47,8 @@ func TestWriteInternalLogsErrorAndReturns500(t *testing.T) {
 	}
 }
 
-// TestWriteInternalNilErrorStillReturns500 covers a call site where no error
-// is available (e.g. a discarded writeJSON error): pass nil, still 500.
+// TestWriteInternalNilErrorStillReturns500 covers writeInternal with a nil
+// error: it still returns the generic 500 envelope and does not log.
 func TestWriteInternalNilErrorStillReturns500(t *testing.T) {
 	oldWriter := log.Writer()
 	buf := &bytes.Buffer{}

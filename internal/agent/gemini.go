@@ -1,12 +1,12 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/url"
-	"strings"
 )
 
 // geminiEndpoint builds the Gemini generateContent endpoint for a model.
@@ -18,8 +18,9 @@ func geminiEndpoint(model string) string {
 
 // geminiRequest is the Gemini generateContent request body.
 type geminiRequest struct {
-	Contents  []geminiContent  `json:"contents"`
-	GenConfig *geminiGenConfig `json:"generationConfig,omitempty"`
+	Contents          []geminiContent  `json:"contents"`
+	SystemInstruction *geminiContent   `json:"systemInstruction,omitempty"`
+	GenConfig         *geminiGenConfig `json:"generationConfig,omitempty"`
 }
 
 type geminiContent struct {
@@ -60,8 +61,13 @@ func (g Gemini) Generate(ctx context.Context, system, user string) (string, erro
 		Contents: []geminiContent{
 			{
 				Parts: []geminiPart{
-					{Text: system + "\n\n" + user},
+					{Text: user},
 				},
+			},
+		},
+		SystemInstruction: &geminiContent{
+			Parts: []geminiPart{
+				{Text: system},
 			},
 		},
 		GenConfig: &geminiGenConfig{Temperature: 0.2},
@@ -74,7 +80,7 @@ func (g Gemini) Generate(ctx context.Context, system, user string) (string, erro
 	headers := map[string]string{
 		"x-goog-api-key": g.APIKey,
 	}
-	text, err := generateJSON(ctx, endpoint, strings.NewReader(string(data)), headers, extractGeminiText)
+	text, err := generateJSON(ctx, endpoint, bytes.NewReader(data), headers, extractGeminiText)
 	if err != nil {
 		return "", err
 	}

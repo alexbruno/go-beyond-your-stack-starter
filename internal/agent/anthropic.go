@@ -1,11 +1,11 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
-	"strings"
 )
 
 const anthropicEndpoint = "https://api.anthropic.com/v1/messages"
@@ -74,7 +74,7 @@ func (a Anthropic) Generate(ctx context.Context, system, user string) (string, e
 		"x-api-key":         a.APIKey,
 		"anthropic-version": anthropicVersion,
 	}
-	text, err := generateJSON(ctx, endpoint, strings.NewReader(string(data)), headers, extractAnthropicText)
+	text, err := generateJSON(ctx, endpoint, bytes.NewReader(data), headers, extractAnthropicText)
 	if err != nil {
 		return "", err
 	}
