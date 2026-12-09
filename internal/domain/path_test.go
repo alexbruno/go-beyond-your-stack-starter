@@ -129,6 +129,45 @@ func TestBuildPathSpecExample(t *testing.T) {
 	}
 }
 
+func TestBuildPathBeginnerAncestorIsPending(t *testing.T) {
+	tax := pathTax(t)
+	// JavaScript(7) owned at Beginner -> partial, falls through to pending.
+	goal := &Goal{Type: RoleType, Description: "x", TargetSkills: []int{113}}
+	profile := map[int]ProfileSkill{7: {SkillID: 7, Level: Beginner}}
+	view := BuildPath(tax, []*Skill{tax.SkillByID(7), tax.SkillByID(33), tax.SkillByID(113)},
+		goal, GapOverrides{}, profile, map[int]StepProgress{})
+
+	if len(view.Steps) != 3 {
+		t.Fatalf("expected 3 steps, got %d: %v", len(view.Steps), stepIDs(view.Steps))
+	}
+	if got := stepIDs(view.Steps); !reflect.DeepEqual(got, []int{7, 33, 113}) {
+		t.Fatalf("expected order [7 33 113], got %v", got)
+	}
+	// Step 7 (Beginner, root): no ancestors -> no prerequisites, build focus.
+	seven := view.Steps[0]
+	if len(seven.OwnedPrerequisites) != 0 || len(seven.PendingPrerequisites) != 0 {
+		t.Fatalf("expected step 7 no prerequisites, got owned=%v pending=%v", seven.OwnedPrerequisites, seven.PendingPrerequisites)
+	}
+	if seven.StudyFocus != FocusBuild {
+		t.Fatalf("expected build focus for step 7, got %s", seven.StudyFocus)
+	}
+	// Step 33: ancestor 7 is Beginner (not owned) -> pending (blocking), foundation focus.
+	thirtyThree := view.Steps[1]
+	if len(thirtyThree.OwnedPrerequisites) != 0 {
+		t.Fatalf("expected empty owned prerequisites for 33, got %v", thirtyThree.OwnedPrerequisites)
+	}
+	if got := skillIDs(thirtyThree.PendingPrerequisites); !reflect.DeepEqual(got, []int{7}) {
+		t.Fatalf("expected pending [7] for 33, got %v", got)
+	}
+	if thirtyThree.StudyFocus != FocusFoundation {
+		t.Fatalf("expected foundation focus for 33, got %s", thirtyThree.StudyFocus)
+	}
+	// Next step is 7 (first incomplete step whose ancestors are all satisfied).
+	if view.NextStepID == nil || *view.NextStepID != 7 {
+		t.Fatalf("expected nextStepId 7, got %v", view.NextStepID)
+	}
+}
+
 func TestBuildPathNextStepAfterCompletion(t *testing.T) {
 	tax := pathTax(t)
 	goal := &Goal{Type: RoleType, Description: "x", TargetSkills: []int{113}}

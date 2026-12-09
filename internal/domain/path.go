@@ -146,8 +146,13 @@ func BuildPath(tax *Taxonomy, gap []*Skill, goal *Goal, overrides GapOverrides,
 		context := []Skill{}
 		for _, a := range ancestors {
 			if prof, ownedSkill := profile[a.ID]; ownedSkill {
-				owned = append(owned, OwnedPrerequisite{Skill: *a, Level: prof.Level})
-				continue
+				// Only Intermediate/Advanced ownership covers a prerequisite.
+				// A Beginner ancestor is partial: fall through so it enters
+				// pending (active step) or context instead of being treated as owned.
+				if prof.Level == Intermediate || prof.Level == Advanced {
+					owned = append(owned, OwnedPrerequisite{Skill: *a, Level: prof.Level})
+					continue
+				}
 			}
 			if prog, done := progress[a.ID]; done && prog.Completed {
 				continue // completed ancestor is satisfied
@@ -176,17 +181,11 @@ func BuildPath(tax *Taxonomy, gap []*Skill, goal *Goal, overrides GapOverrides,
 		step.ContextPrerequisites = context
 
 		// Study focus: foundation if a pending or context prerequisite exists,
-		// or an owned prerequisite is at Beginner, else build.
+		// else build. (Owned prerequisites are Intermediate/Advanced only:
+		// Beginner ancestors fall through to pending/context above.)
 		focus := FocusBuild
 		if len(pending) > 0 || len(context) > 0 {
 			focus = FocusFoundation
-		} else {
-			for _, o := range owned {
-				if o.Level == Beginner {
-					focus = FocusFoundation
-					break
-				}
-			}
 		}
 		step.StudyFocus = focus
 

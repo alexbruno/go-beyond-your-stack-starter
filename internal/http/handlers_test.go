@@ -854,7 +854,7 @@ func TestBeginnerTargetEntersGapAndPathEndToEnd(t *testing.T) {
 	svc, tax := newTestSuite(t)
 	mux := New(svc, tax, nil)
 
-	// JavaScript(7) is a non-target Beginner ancestor (stays covered),
+	// JavaScript(7) is a Beginner prerequisite of Node.js (partial, enters gap & path),
 	// Node.js(33) is a Beginner target (enters gap & path),
 	// Golang(52) is an Intermediate target (stays covered / excluded).
 	w := exec(mux, "PUT", "/api/profile", map[string]any{
@@ -878,11 +878,11 @@ func TestBeginnerTargetEntersGapAndPathEndToEnd(t *testing.T) {
 		t.Fatalf("GET /api/gap expected 200, got %d %s", w.Code, w.Body.String())
 	}
 	gb := bodyOf(t, w)
-	if got := idsOf(gb["automatic"].([]any)); !sliceEq(got, []int{33}) {
-		t.Fatalf("expected automatic [33], got %v", got)
+	if got := idsOf(gb["automatic"].([]any)); !sliceEq(got, []int{7, 33}) {
+		t.Fatalf("expected automatic [7 33], got %v", got)
 	}
-	if got := idsOf(gb["effective"].([]any)); !sliceEq(got, []int{33}) {
-		t.Fatalf("expected effective [33], got %v", got)
+	if got := idsOf(gb["effective"].([]any)); !sliceEq(got, []int{7, 33}) {
+		t.Fatalf("expected effective [7 33], got %v", got)
 	}
 
 	w = exec(mux, "GET", "/api/path", nil)
@@ -894,13 +894,18 @@ func TestBeginnerTargetEntersGapAndPathEndToEnd(t *testing.T) {
 		t.Fatalf("expected state in_progress, got %v", pb["state"])
 	}
 	steps := pb["steps"].([]any)
-	if len(steps) != 1 {
-		t.Fatalf("expected 1 step, got %d (%v)", len(steps), steps)
+	if len(steps) != 2 {
+		t.Fatalf("expected 2 steps, got %d (%v)", len(steps), steps)
 	}
 	s0 := steps[0].(map[string]any)
 	skill := s0["skill"].(map[string]any)
-	if int(skill["id"].(float64)) != 33 || s0["role"] != "target" {
-		t.Fatalf("expected step 33 with role target, got %+v", s0)
+	if int(skill["id"].(float64)) != 7 || s0["role"] != "prerequisite" {
+		t.Fatalf("expected step 7 with role prerequisite, got %+v", s0)
+	}
+	s1 := steps[1].(map[string]any)
+	skill = s1["skill"].(map[string]any)
+	if int(skill["id"].(float64)) != 33 || s1["role"] != "target" {
+		t.Fatalf("expected step 33 with role target, got %+v", s1)
 	}
 }
 

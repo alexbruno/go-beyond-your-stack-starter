@@ -762,10 +762,10 @@ func TestServiceBeginnerTargetEntersGapAndPath(t *testing.T) {
 	}
 
 	// Profile:
-	// - JavaScript(7): Beginner (non-target ancestor -> stays covered)
+	// - JavaScript(7): Beginner (prerequisite of Node.js -> partial, enters gap & path)
 	// - Node.js(33): Beginner (explicitly targeted -> enters gap & path)
-	// - Golang(52): Intermediate (explicitly targeted -> excluded from gap)
-	// - Docker(13): Advanced (explicitly targeted -> excluded from gap)
+	// - Golang(52): Intermediate (explicitly targeted -> covered, excluded from gap)
+	// - Docker(13): Advanced (explicitly targeted -> covered, excluded from gap)
 	skills := []domain.ProfileSkill{
 		{SkillID: 7, Level: domain.Beginner, Years: 1},
 		{SkillID: 33, Level: domain.Beginner, Years: 0},
@@ -785,39 +785,115 @@ func TestServiceBeginnerTargetEntersGapAndPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := ids(gv.Automatic); !sliceEqInts(got, []int{33}) {
-		t.Fatalf("expected automatic [33], got %v", got)
+	// Beginner JavaScript(7) is no longer covered: it enters the gap as a
+	// prerequisite of targeted Node.js(33). Covered 52/13 are excluded.
+	if got := ids(gv.Automatic); !sliceEqInts(got, []int{7, 33}) {
+		t.Fatalf("expected automatic [7 33], got %v", got)
 	}
-	if got := ids(gv.Effective); !sliceEqInts(got, []int{33}) {
-		t.Fatalf("expected effective [33], got %v", got)
+	if got := ids(gv.Effective); !sliceEqInts(got, []int{7, 33}) {
+		t.Fatalf("expected effective [7 33], got %v", got)
 	}
 
 	pv, err := svc.Path()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(pv.Steps) != 1 || pv.Steps[0].Skill.ID != 33 {
-		t.Fatalf("expected single path step [33], got %+v", pv.Steps)
+	if got := ids(domainSlice(pv.Steps)); !sliceEqInts(got, []int{7, 33}) {
+		t.Fatalf("expected path steps [7 33], got %v", got)
 	}
-	if pv.Steps[0].Role != domain.RoleTarget {
-		t.Fatalf("expected step 33 role %q, got %q", domain.RoleTarget, pv.Steps[0].Role)
+	if pv.Steps[0].Skill.ID != 7 || pv.Steps[0].Role != domain.RolePrerequisite {
+		t.Fatalf("expected step 7 prerequisite, got %+v", pv.Steps[0])
+	}
+	if pv.Steps[1].Skill.ID != 33 || pv.Steps[1].Role != domain.RoleTarget {
+		t.Fatalf("expected step 33 target, got %+v", pv.Steps[1])
+	}
+	// Step 33's Beginner ancestor 7 is pending (blocking), focus foundation.
+	if got := ids(pv.Steps[1].PendingPrerequisites); !sliceEqInts(got, []int{7}) {
+		t.Fatalf("expected step 33 pending [7], got %v", got)
+	}
+	if pv.Steps[1].StudyFocus != domain.FocusFoundation {
+		t.Fatalf("expected foundation focus for step 33, got %s", pv.Steps[1].StudyFocus)
+	}
+	if pv.State != domain.StateInProgress || pv.Percent != 0 {
+		t.Fatalf("expected in_progress 0%%, got %s %d%%", pv.State, pv.Percent)
 	}
 
-	// Beginner target step can have notes added and be marked complete.
-	pv, err = svc.AddStepNote(33, "practice streams and event loop")
-	if err != nil {
-		t.Fatalf("AddStepNote(33): %v", err)
-	}
-	if len(pv.Steps[0].Notes) != 1 || pv.Steps[0].Notes[0].Text != "practice streams and event loop" {
-		t.Fatalf("expected note recorded on step 33, got %+v", pv.Steps[0].Notes)
-	}
-
+	// Completing the target 33 leaves the prerequisite 7 incomplete -> in progress.
 	pv, err = svc.UpdateStep(33, true, strPtr("upskilled to intermediate"))
 	if err != nil {
 		t.Fatalf("UpdateStep(33): %v", err)
 	}
-	if pv.CompletedCount != 1 || pv.State != domain.StateComplete || !pv.Steps[0].Completed {
-		t.Fatalf("expected step 33 completed and path complete, got %+v", pv)
+	if pv.CompletedCount != 1 || pv.State != domain.StateInProgress {
+		t.Fatalf("expected 1/2 in_progress after completing 33, got %+v", pv)
+	}
+
+	// Completing the prerequisite 7 reaches complete.
+	pv, err = svc.UpdateStep(7, true, strPtr("learned javascript"))
+	if err != nil {
+		t.Fatalf("UpdateStep(7): %v", err)
+	}
+	if pv.CompletedCount != 2 || pv.State != domain.StateComplete || pv.Percent != 100 {
+		t.Fatalf("expected 2/2 complete, got %+v", pv)
+	}
+}
+
+func TestServiceBeginnerPrerequisiteIsPartial(t *testing.T) {
+	// Reported scenario: a Beginner profile skill that is a prerequisite of a
+	// goal target is partial (not covered), so it enters the effective gap
+	// and the learning path.
+	dir := t.TempDir()
+	path := filepath.Join(dir, "skills.json")
+	const data = `[
+		{"id": 92, "name": "SQL", "parent_id": null},
+		{"id": 14, "name": "PostgreSQL", "parent_id": 92}
+	]`
+	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	tax, err := domain.LoadTaxonomy(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	store := &FakeStore{}
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Profile: SQL(92) at Beginner. Goal target: PostgreSQL(14).
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{{SkillID: 92, Level: domain.Beginner, Years: 1}},
+		&domain.Goal{Type: domain.RoleType, Description: "Learn PostgreSQL", TargetSkills: []int{14}}); err != nil {
+		t.Fatal(err)
+	}
+
+	gv, err := svc.Gap()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// SQL(92) is Beginner -> not covered -> appears in the gap alongside 14.
+	if got := ids(gv.Automatic); !sliceEqInts(got, []int{92, 14}) {
+		t.Fatalf("expected automatic [92 14], got %v", got)
+	}
+	if got := ids(gv.Effective); !sliceEqInts(got, []int{92, 14}) {
+		t.Fatalf("expected effective [92 14], got %v", got)
+	}
+
+	pv, err := svc.Path()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(domainSlice(pv.Steps)); !sliceEqInts(got, []int{92, 14}) {
+		t.Fatalf("expected path steps [92 14], got %v", got)
+	}
+	if pv.Steps[0].Skill.ID != 92 || pv.Steps[0].Role != domain.RolePrerequisite {
+		t.Fatalf("expected step 92 prerequisite, got %+v", pv.Steps[0])
+	}
+	if pv.Steps[1].Skill.ID != 14 || pv.Steps[1].Role != domain.RoleTarget {
+		t.Fatalf("expected step 14 target, got %+v", pv.Steps[1])
+	}
+	if pv.State != domain.StateInProgress || pv.Percent != 0 {
+		t.Fatalf("expected in_progress 0%%, got %s %d%%", pv.State, pv.Percent)
 	}
 }
 

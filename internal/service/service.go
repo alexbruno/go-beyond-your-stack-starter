@@ -130,12 +130,12 @@ func (s *Service) Gap() (GapView, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
+	profileSkills := coveredProfileSkills(s.profile.Skills)
+
 	var targetSkills []int
 	if s.profile.Goal != nil {
 		targetSkills = append([]int{}, s.profile.Goal.TargetSkills...)
 	}
-	profileSkills := coveredProfileSkills(s.profile.Skills, targetSkills)
-
 	auto, addedRes, removedRes, effective := domain.Gap(s.tax, targetSkills,
 		s.profile.GapOverrides.Added, s.profile.GapOverrides.Removed, profileSkills)
 
@@ -179,7 +179,8 @@ func (s *Service) gapLocked() (GapView, error) {
 	if s.profile.Goal != nil {
 		targetSkills = append([]int{}, s.profile.Goal.TargetSkills...)
 	}
-	profileSkills := coveredProfileSkills(s.profile.Skills, targetSkills)
+	profileSkills := coveredProfileSkills(s.profile.Skills)
+
 	auto, addedRes, removedRes, effective := domain.Gap(s.tax, targetSkills,
 		s.profile.GapOverrides.Added, s.profile.GapOverrides.Removed, profileSkills)
 	return GapView{
@@ -215,7 +216,7 @@ func (s *Service) pathLocked() domain.PathView {
 	if s.profile.Goal != nil {
 		targetSkills = append([]int{}, s.profile.Goal.TargetSkills...)
 	}
-	profileSkills := coveredProfileSkills(s.profile.Skills, targetSkills)
+	profileSkills := coveredProfileSkills(s.profile.Skills)
 
 	_, _, _, effective := domain.Gap(s.tax, targetSkills,
 		s.profile.GapOverrides.Added, s.profile.GapOverrides.Removed, profileSkills)
@@ -229,7 +230,7 @@ func (s *Service) isActiveStepLocked(skillID int) bool {
 	if s.profile.Goal != nil {
 		targetSkills = append([]int{}, s.profile.Goal.TargetSkills...)
 	}
-	profileSkills := coveredProfileSkills(s.profile.Skills, targetSkills)
+	profileSkills := coveredProfileSkills(s.profile.Skills)
 	_, _, _, effective := domain.Gap(s.tax, targetSkills,
 		s.profile.GapOverrides.Added, s.profile.GapOverrides.Removed, profileSkills)
 
@@ -242,21 +243,15 @@ func (s *Service) isActiveStepLocked(skillID int) bool {
 }
 
 // coveredProfileSkills returns the profile skill IDs that already satisfy gap
-// requirements. A Beginner skill explicitly listed in targetSkills is left out
-// so it enters the automatic/effective gap and Learning Path for upskilling,
-// while Intermediate/Advanced skills and non-target Beginner ancestors stay
-// covered.
-func coveredProfileSkills(skills []domain.ProfileSkill, targetSkills []int) map[int]struct{} {
-	targets := make(map[int]struct{}, len(targetSkills))
-	for _, id := range targetSkills {
-		targets[id] = struct{}{}
-	}
+// requirements. Covered = profile skills at Intermediate/Advanced only.
+// Beginner skills are partial: they stay out of the covered set so they enter
+// the automatic/effective gap and Learning Path when they are a target or a
+// prerequisite of one.
+func coveredProfileSkills(skills []domain.ProfileSkill) map[int]struct{} {
 	covered := make(map[int]struct{}, len(skills))
 	for _, sk := range skills {
-		if sk.Level == domain.Beginner {
-			if _, targeted := targets[sk.SkillID]; targeted {
-				continue
-			}
+		if sk.Level != domain.Intermediate && sk.Level != domain.Advanced {
+			continue
 		}
 		covered[sk.SkillID] = struct{}{}
 	}
