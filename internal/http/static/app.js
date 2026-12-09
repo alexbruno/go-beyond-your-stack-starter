@@ -3,6 +3,8 @@ const taxonomy = [];      // list of {id, name, parentId, category}
 const byId = {};          // id -> skill
 const profile = { skills: [], goal: null, gapOverrides: { added: [], removed: [] } };
 const gap = { automatic: [], added: [], removed: [], effective: [] };
+
+function cloneProfileState() { return JSON.parse(JSON.stringify(profile)); }
 let goalTargets = [];   // local target skill ids being edited
 let path = null;        // current PathView from /api/path
 let previousPath = null;// snapshot before a profile/gap mutation (adaptation banner)
@@ -309,9 +311,10 @@ function renderTaxonomy() {
 
 async function addProfileSkill(id) {
   if (profile.skills.some((sk) => sk.skillId === id)) return false;
-  profile.skills.push({ skillId: id, level: "Beginner", years: 0, note: "" });
+  const candidate = cloneProfileState();
+  candidate.skills.push({ skillId: id, level: "Beginner", years: 0, note: "" });
   expandedProfileSkills.add(id);
-  const ok = await saveProfile();
+  const ok = await saveProfile(candidate);
   if (ok) {
     const sel = els.profileList.querySelector('[data-skill-id="' + id + '"] select');
     if (sel) sel.focus();
@@ -380,9 +383,10 @@ function renderProfile() {
     btnRem.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">close</span>';
     btnRem.onclick = (ev) => {
       ev.stopPropagation();
+      const candidate = cloneProfileState();
+      candidate.skills = candidate.skills.filter((x) => x.skillId !== sk.skillId);
       expandedProfileSkills.delete(sk.skillId);
-      profile.skills = profile.skills.filter((x) => x.skillId !== sk.skillId);
-      saveProfile();
+      saveProfile(candidate);
     };
     line1.appendChild(btnRem);
 
@@ -405,7 +409,12 @@ function renderProfile() {
       if (o.value === sk.level) o.selected = true;
       sel.appendChild(o);
     }
-    sel.onchange = () => { sk.level = sel.value; saveProfile(); };
+    sel.onchange = () => {
+      const candidate = cloneProfileState();
+      const csk = candidate.skills.find((x) => x.skillId === sk.skillId);
+      if (csk) csk.level = sel.value;
+      saveProfile(candidate);
+    };
     levelWrap.appendChild(sel);
     line2.appendChild(levelWrap);
 
@@ -421,7 +430,12 @@ function renderProfile() {
     inYears.value = sk.years;
     inYears.dataset.field = "years";
     inYears.setAttribute("aria-label", "Years of experience for " + s.name);
-    inYears.onchange = () => { sk.years = Math.max(0, parseInt(inYears.value, 10) || 0); saveProfile(); };
+    inYears.onchange = () => {
+      const candidate = cloneProfileState();
+      const csk = candidate.skills.find((x) => x.skillId === sk.skillId);
+      if (csk) csk.years = Math.max(0, parseInt(inYears.value, 10) || 0);
+      saveProfile(candidate);
+    };
     yearsWrap.appendChild(inYears);
     line2.appendChild(yearsWrap);
 
@@ -437,7 +451,12 @@ function renderProfile() {
     inNote.placeholder = "Note…";
     inNote.dataset.field = "note";
     inNote.setAttribute("aria-label", "Note for " + s.name);
-    inNote.onchange = () => { sk.note = inNote.value; saveProfile(); };
+    inNote.onchange = () => {
+      const candidate = cloneProfileState();
+      const csk = candidate.skills.find((x) => x.skillId === sk.skillId);
+      if (csk) csk.note = inNote.value;
+      saveProfile(candidate);
+    };
     noteWrap.appendChild(inNote);
     line2.appendChild(noteWrap);
 
@@ -1492,7 +1511,7 @@ function buildStudyPlanMarkdown() {
       hasSteps = true;
       const completedStep = s.completed || false;
       const stepHours = estimateStepHours(s);
-      const stepLabel = s.skill ? s.skill.name : String(s.skill.id);
+      const stepLabel = s.skill && s.skill.name ? s.skill.name : "Skill";
       let meta = stepHours + "h · " + s.role + " · " + s.studyFocus;
       if (s.pendingPrerequisites && s.pendingPrerequisites.length > 0) {
         meta += " · pending: " + s.pendingPrerequisites.map((p) => p.name).join(", ");
@@ -1729,25 +1748,25 @@ function doSaveProfile(button) {
   const type = els.goalType.value;
   const description = els.goalDescription.value.trim();
   if (!description) { showFeedback("error", "Goal description is required"); return false; }
-  if (!profile.goal) profile.goal = { type, description, targetSkills: [] };
-  profile.goal.type = type;
-  profile.goal.description = description;
-  profile.goal.targetSkills = goalTargets.slice();
-  return withBusy(button, "Saving…", saveProfile)();
+  const candidate = cloneProfileState();
+  candidate.goal = { type, description, targetSkills: goalTargets.slice() };
+  return withBusy(button, "Saving…", () => saveProfile(candidate))();
 }
 
-async function saveProfile() {
+async function saveProfile(candidate) {
+  const p = candidate || cloneProfileState();
   previousPath = path ? JSON.parse(JSON.stringify(path)) : null;
-  const goal = profile.goal
+  const goal = p.goal
     ? {
-        type: profile.goal.type,
-        description: profile.goal.description,
-        targetSkills: goalTargets.slice(),
+        type: p.goal.type,
+        description: p.goal.description,
+        targetSkills: p.goal.targetSkills,
       }
     : null;
-  const res = await fetchJSON("/api/profile", "PUT", { skills: profile.skills, goal });
+  const res = await fetchJSON("/api/profile", "PUT", { skills: p.skills, goal });
   if (!res.ok) {
     showFeedback("error", res.message || "Failed to save profile");
+    renderProfile();
     return false;
   }
   showFeedback("success", "Profile saved");
@@ -1851,6 +1870,9 @@ async function fetchAgentWithFallback(endpoint, body) {
   const res = await fetchJSON(endpoint, "POST", body);
   if (res.ok) return res;
   showFeedback("error", res.message || res.code || "Request failed");
+  // Network error (no status) or 4xx client error: do not retry.
+  if (!res.status || (res.status >= 400 && res.status < 500)) return res;
+  // Retry only on 5xx, and not when simulateFailure is already set.
   if (body && body.simulateFailure) return res;
   return fetchJSON(endpoint, "POST", { ...body, simulateFailure: true });
 }
