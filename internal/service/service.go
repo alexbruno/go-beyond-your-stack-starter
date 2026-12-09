@@ -264,8 +264,9 @@ func coveredProfileSkills(skills []domain.ProfileSkill, targetSkills []int) map[
 }
 
 // UpdateStep sets completion/note for an active step, persists, and returns
-// the recomputed path view.
-func (s *Service) UpdateStep(skillID int, completed bool, note string) (domain.PathView, error) {
+// the recomputed path view. A nil note preserves the existing note; an
+// explicit empty ("") clears it.
+func (s *Service) UpdateStep(skillID int, completed bool, note *string) (domain.PathView, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -285,23 +286,30 @@ func (s *Service) UpdateStep(skillID int, completed bool, note string) (domain.P
 		}
 	}
 
-	note = strings.TrimSpace(note)
-	if utf8.RuneCountInString(note) > domain.MaxNoteRunes {
-		return domain.PathView{}, domain.ValidationError{
-			Code:    "invalid_note",
-			Field:   "note",
-			Message: "note must be at most 280 runes",
+	// Only an explicitly provided note is trimmed, validated and stored.
+	// A nil note leaves existing.Note untouched.
+	var noteText string
+	if note != nil {
+		noteText = strings.TrimSpace(*note)
+		if utf8.RuneCountInString(noteText) > domain.MaxNoteRunes {
+			return domain.PathView{}, domain.ValidationError{
+				Code:    "invalid_note",
+				Field:   "note",
+				Message: "note must be at most 280 runes",
+			}
 		}
 	}
 
 	progress := cloneProgress(s.profile.Progress)
 	existing := progress[skillID]
-	if !completed && note == "" && len(existing.Notes) == 0 {
+	if note != nil {
+		existing.Note = noteText
+	}
+	existing.Completed = completed
+	if !completed && existing.Note == "" && len(existing.Notes) == 0 {
 		// Unmark with no note and no timeline entries: drop the entry entirely.
 		delete(progress, skillID)
 	} else {
-		existing.Completed = completed
-		existing.Note = note
 		progress[skillID] = existing
 	}
 

@@ -269,7 +269,7 @@ func TestServicePathProgressPersistedAndRestored(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Complete Node.js(33).
-	if _, err := svc.UpdateStep(33, true, "done"); err != nil {
+	if _, err := svc.UpdateStep(33, true, strPtr("done")); err != nil {
 		t.Fatal(err)
 	}
 	pv, _ := svc.Path()
@@ -319,7 +319,7 @@ func TestServiceUpdateStepValidation(t *testing.T) {
 
 	// No goal -> goal_required.
 	var verr error
-	if _, verr = svc.UpdateStep(113, true, "x"); verr == nil {
+	if _, verr = svc.UpdateStep(113, true, strPtr("x")); verr == nil {
 		t.Fatal("expected goal_required")
 	}
 	if code(verr) != "goal_required" {
@@ -333,7 +333,7 @@ func TestServiceUpdateStepValidation(t *testing.T) {
 	}
 
 	// Inactive skill -> step_not_found (7 is owned, not in gap).
-	if _, verr = svc.UpdateStep(7, true, "x"); verr == nil {
+	if _, verr = svc.UpdateStep(7, true, strPtr("x")); verr == nil {
 		t.Fatal("expected step_not_found for owned skill")
 	}
 	if code(verr) != "step_not_found" {
@@ -342,7 +342,7 @@ func TestServiceUpdateStepValidation(t *testing.T) {
 
 	// Over-long note -> invalid_note.
 	longNote := string(make([]rune, domain.MaxNoteRunes+1))
-	if _, verr = svc.UpdateStep(113, true, longNote); verr == nil {
+	if _, verr = svc.UpdateStep(113, true, strPtr(longNote)); verr == nil {
 		t.Fatal("expected invalid_note")
 	}
 	if code(verr) != "invalid_note" {
@@ -367,7 +367,7 @@ func TestServiceUpdateStepNoteTrimmedBeforeLengthCheck(t *testing.T) {
 	if len([]rune(padded280)) != 283 {
 		t.Fatalf("test fixture setup: expected raw 283 runes, got %d", len([]rune(padded280)))
 	}
-	if _, err := svc.UpdateStep(33, true, padded280); err != nil {
+	if _, err := svc.UpdateStep(33, true, strPtr(padded280)); err != nil {
 		t.Fatalf("expected padded 280-rune note accepted, got %v", err)
 	}
 	prof, _ := svc.Profile()
@@ -377,7 +377,7 @@ func TestServiceUpdateStepNoteTrimmedBeforeLengthCheck(t *testing.T) {
 
 	// 281 runes after trim: rejected.
 	over281 := strings.Repeat("a", 281)
-	_, err281 := svc.UpdateStep(113, true, over281)
+	_, err281 := svc.UpdateStep(113, true, strPtr(over281))
 	if err281 == nil {
 		t.Fatal("expected invalid_note for 281-rune note")
 	}
@@ -399,7 +399,7 @@ func TestServiceUpdateStepRoundTrip(t *testing.T) {
 	}
 
 	// Complete Node.js(33) with a note.
-	pv, err := svc.UpdateStep(33, true, "  finished the tutorial  ")
+	pv, err := svc.UpdateStep(33, true, strPtr("  finished the tutorial  "))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +416,7 @@ func TestServiceUpdateStepRoundTrip(t *testing.T) {
 	}
 
 	// Unmark with empty note -> entry deleted.
-	pv, err = svc.UpdateStep(33, false, "")
+	pv, err = svc.UpdateStep(33, false, strPtr(""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -429,7 +429,7 @@ func TestServiceUpdateStepRoundTrip(t *testing.T) {
 	}
 
 	// Unmark with a note -> entry kept, completed=false.
-	pv, err = svc.UpdateStep(33, false, "paused")
+	pv, err = svc.UpdateStep(33, false, strPtr("paused"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -450,7 +450,7 @@ func TestServiceProfileDeepCopiesProgress(t *testing.T) {
 		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.UpdateStep(33, true, "note"); err != nil {
+	if _, err := svc.UpdateStep(33, true, strPtr("note")); err != nil {
 		t.Fatal(err)
 	}
 	p, err := svc.Profile()
@@ -488,7 +488,7 @@ func TestServiceConcurrentSaveProfileAndUpdateStep(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		for i := 0; i < rounds; i++ {
-			if _, err := svc.UpdateStep(33, true, "racer"); err != nil {
+			if _, err := svc.UpdateStep(33, true, strPtr("racer")); err != nil {
 				updateErr = err
 				return
 			}
@@ -541,6 +541,11 @@ func sliceEqInts(a, b []int) bool {
 		}
 	}
 	return true
+}
+
+// strPtr returns a pointer to s, used for the optional note parameter.
+func strPtr(s string) *string {
+	return &s
 }
 
 // code extracts the validation error code from an error.
@@ -716,7 +721,7 @@ func TestServiceUpdateStepPreservesNotesAndDeepCopies(t *testing.T) {
 	}
 
 	// Marking completed preserves Notes.
-	pv, err := svc.UpdateStep(33, true, "done")
+	pv, err := svc.UpdateStep(33, true, strPtr("done"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -725,7 +730,7 @@ func TestServiceUpdateStepPreservesNotesAndDeepCopies(t *testing.T) {
 	}
 
 	// Unmarking with empty note still preserves entry and Notes because len(Notes) > 0.
-	pv, err = svc.UpdateStep(33, false, "")
+	pv, err = svc.UpdateStep(33, false, strPtr(""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -807,7 +812,7 @@ func TestServiceBeginnerTargetEntersGapAndPath(t *testing.T) {
 		t.Fatalf("expected note recorded on step 33, got %+v", pv.Steps[0].Notes)
 	}
 
-	pv, err = svc.UpdateStep(33, true, "upskilled to intermediate")
+	pv, err = svc.UpdateStep(33, true, strPtr("upskilled to intermediate"))
 	if err != nil {
 		t.Fatalf("UpdateStep(33): %v", err)
 	}
@@ -829,7 +834,7 @@ func TestServicePromoteAbsentAddsIntermediate(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Complete step 33 (Node.js).
-	if _, err := svc.UpdateStep(33, true, "done"); err != nil {
+	if _, err := svc.UpdateStep(33, true, strPtr("done")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -866,7 +871,7 @@ func TestServicePromoteBeginnerPreservesYearsAndNote(t *testing.T) {
 		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{33}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.UpdateStep(33, true, "done"); err != nil {
+	if _, err := svc.UpdateStep(33, true, strPtr("done")); err != nil {
 		t.Fatalf("UpdateStep(33): %v", err)
 	}
 
@@ -989,7 +994,7 @@ func TestServicePromoteRemovesOverrides(t *testing.T) {
 	if _, err := svc.SetOverrides([]int{33, 13}, []int{7}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.UpdateStep(33, true, "done"); err != nil {
+	if _, err := svc.UpdateStep(33, true, strPtr("done")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1005,5 +1010,84 @@ func TestServicePromoteRemovesOverrides(t *testing.T) {
 	}
 	if got := ids(gv.Removed); !sliceEqInts(got, []int{7}) {
 		t.Fatalf("expected removed [7], got %v", got)
+	}
+}
+
+func TestServiceUpdateStepOmitsNotePreservesExisting(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{{SkillID: 7, Level: domain.Advanced, Years: 5}},
+		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Complete step 33 with a note.
+	if _, err := svc.UpdateStep(33, true, strPtr("original note")); err != nil {
+		t.Fatal(err)
+	}
+	prof, _ := svc.Profile()
+	if prof.Progress[33].Note != "original note" {
+		t.Fatalf("expected note 'original note', got %q", prof.Progress[33].Note)
+	}
+
+	// Omit the note on a later completion update: the existing note is preserved.
+	if _, err := svc.UpdateStep(33, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	prof, _ = svc.Profile()
+	if prog := prof.Progress[33]; !prog.Completed || prog.Note != "original note" {
+		t.Fatalf("expected completed=true and note preserved, got %+v", prog)
+	}
+}
+
+func TestServiceUpdateStepExplicitEmptyNoteClears(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{{SkillID: 7, Level: domain.Advanced, Years: 5}},
+		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := svc.UpdateStep(33, true, strPtr("original note")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Explicitly clear the note while staying completed.
+	if _, err := svc.UpdateStep(33, true, strPtr("")); err != nil {
+		t.Fatal(err)
+	}
+	prof, _ := svc.Profile()
+	if prog := prof.Progress[33]; !prog.Completed || prog.Note != "" {
+		t.Fatalf("expected completed=true and note cleared, got %+v", prog)
+	}
+}
+
+func TestServiceUpdateStepOmitsNoteUnmarkDropsEntry(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{{SkillID: 7, Level: domain.Advanced, Years: 5}},
+		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Fresh step with no note ever set: unmark omitting the note drops the entry.
+	if _, err := svc.UpdateStep(33, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	prof, _ := svc.Profile()
+	if _, ok := prof.Progress[33]; ok {
+		t.Fatal("expected progress entry deleted on unmark with omitted note and no timeline entries")
 	}
 }

@@ -32,9 +32,10 @@ type fingerprintGoal struct {
 }
 
 type fingerprintStep struct {
-	ID        int    `json:"id"`
-	Completed bool   `json:"completed"`
-	Note      string `json:"note"`
+	ID        int               `json:"id"`
+	Completed bool              `json:"completed"`
+	Note      string            `json:"note"`
+	Notes     []domain.StepNote `json:"notes"`
 }
 
 // GoalTypeJSON is GoalType as a string for JSON stability.
@@ -74,6 +75,7 @@ func Fingerprint(profile domain.Profile, path domain.PathView) string {
 			ID:        st.Skill.ID,
 			Completed: st.Completed,
 			Note:      st.Note,
+			Notes:     st.Notes,
 		})
 	}
 	in.Path = steps

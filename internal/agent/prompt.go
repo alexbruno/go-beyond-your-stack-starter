@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/alexbruno/go-beyond-your-stack-starter/internal/domain"
 )
@@ -54,6 +55,7 @@ func planUserPrompt(profile domain.Profile, path domain.PathView) string {
 	b.WriteString(fmt.Sprintf("  state=%s steps=%d completed=%d/%d\n", path.State, path.TotalCount, path.CompletedCount, path.TotalCount))
 	for _, st := range path.Steps {
 		b.WriteString(fmt.Sprintf("    - id=%d name=%q path=%s role=%s completed=%v studyFocus=%s note=%q\n", st.Skill.ID, st.Skill.Name, strings.Join(st.Path, " › "), st.Role, st.Completed, st.StudyFocus, st.Note))
+		appendRecentNotes(&b, st.Notes)
 	}
 	b.WriteString("SCHEMA:\n")
 	b.WriteString(`{"summary":"","steps":[{"skillId":0,"studyFocus":"","exercise":"","masteryCheck":""}],"miniProject":"","masteryCheck":"","nextStepGuidance":""}`)
@@ -97,6 +99,7 @@ func replanUserPrompt(profile domain.Profile, path domain.PathView, adaptation *
 	}
 	for _, st := range path.Steps {
 		b.WriteString(fmt.Sprintf("  - id=%d name=%q path=%s role=%s completed=%v note=%q\n", st.Skill.ID, st.Skill.Name, strings.Join(st.Path, " › "), st.Role, st.Completed, st.Note))
+		appendRecentNotes(&b, st.Notes)
 	}
 	if adaptation != nil {
 		b.WriteString(fmt.Sprintf("adaptation: added=%d removed=%d keptCompleted=%d archivedCompleted=%d\n", adaptation.Added, adaptation.Removed, adaptation.KeptCompleted, adaptation.ArchivedCompleted))
@@ -106,6 +109,32 @@ func replanUserPrompt(profile domain.Profile, path domain.PathView, adaptation *
 	b.WriteString("SCHEMA:\n")
 	b.WriteString(`{"summary":"","impact":"","nextFocus":""}`)
 	return b.String()
+}
+
+// appendRecentNotes renders up to the 3 most recent timeline notes for a step,
+// each truncated to 120 runes, in a bounded recentNotes=[...] fragment.
+// Notes are stored newest-first, so the leading entries are the most recent.
+func appendRecentNotes(b *strings.Builder, notes []domain.StepNote) {
+	if len(notes) == 0 {
+		return
+	}
+	recent := notes
+	if len(recent) > 3 {
+		recent = recent[:3]
+	}
+	parts := make([]string, 0, len(recent))
+	for _, n := range recent {
+		text := n.Text
+		if runes := utf8.RuneCountInString(text); runes > 120 {
+			text = string([]rune(text)[:120])
+		}
+		day := n.CreatedAt
+		if idx := strings.IndexByte(day, 'T'); idx >= 0 {
+			day = day[:idx]
+		}
+		parts = append(parts, fmt.Sprintf("%s: %s", day, text))
+	}
+	b.WriteString(fmt.Sprintf("      recentNotes=[%s]\n", strings.Join(parts, "; ")))
 }
 
 // PlanStepAI is the decoded AI plan step payload (skillId refers to a path step).

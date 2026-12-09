@@ -33,8 +33,8 @@ type overridesRequest struct {
 }
 
 type stepRequest struct {
-	Completed *bool  `json:"completed"`
-	Note      string `json:"note"` // full replacement; omitted means empty
+	Completed *bool   `json:"completed"`
+	Note      *string `json:"note"` // nil preserves the existing note; "" clears it
 }
 
 type stepNoteRequest struct {

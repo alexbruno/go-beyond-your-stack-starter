@@ -589,6 +589,61 @@ func TestPathStepPut(t *testing.T) {
 	}
 }
 
+func TestPathStepPutOmitsNotePreserves(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax, nil)
+	setSpecProfile(t, mux)
+
+	// Complete 33 with a note.
+	w := exec(mux, "PUT", "/api/path/steps/33", map[string]any{"completed": true, "note": "reviewed"})
+	if w.Code != 200 {
+		t.Fatalf("expected 200, got %d %s", w.Code, w.Body.String())
+	}
+
+	// Omit the note entirely: the existing note must be preserved.
+	w = exec(mux, "PUT", "/api/path/steps/33", map[string]any{"completed": true})
+	if w.Code != 200 {
+		t.Fatalf("expected 200, got %d %s", w.Code, w.Body.String())
+	}
+	w = exec(mux, "GET", "/api/path", nil)
+	b := bodyOf(t, w)
+	steps := b["steps"].([]any)
+	s0 := steps[0].(map[string]any)
+	if sk0 := s0["skill"].(map[string]any); int(sk0["id"].(float64)) != 33 {
+		t.Fatalf("expected step 33 first, got %+v", s0)
+	}
+	if s0["note"] != "reviewed" {
+		t.Fatalf("expected note preserved 'reviewed', got %v", s0["note"])
+	}
+}
+
+func TestPathStepPutExplicitEmptyNoteClears(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax, nil)
+	setSpecProfile(t, mux)
+
+	w := exec(mux, "PUT", "/api/path/steps/33", map[string]any{"completed": true, "note": "reviewed"})
+	if w.Code != 200 {
+		t.Fatalf("expected 200, got %d %s", w.Code, w.Body.String())
+	}
+
+	// An explicit empty note clears it while keeping completed=true.
+	w = exec(mux, "PUT", "/api/path/steps/33", map[string]any{"completed": true, "note": ""})
+	if w.Code != 200 {
+		t.Fatalf("expected 200, got %d %s", w.Code, w.Body.String())
+	}
+	w = exec(mux, "GET", "/api/path", nil)
+	b := bodyOf(t, w)
+	steps := b["steps"].([]any)
+	s0 := steps[0].(map[string]any)
+	if sk0 := s0["skill"].(map[string]any); int(sk0["id"].(float64)) != 33 {
+		t.Fatalf("expected step 33 first, got %+v", s0)
+	}
+	if s0["note"] != "" {
+		t.Fatalf("expected note cleared '', got %v", s0["note"])
+	}
+}
+
 func TestPathStepValidation(t *testing.T) {
 	svc, tax := newTestSuite(t)
 	mux := New(svc, tax, nil)
