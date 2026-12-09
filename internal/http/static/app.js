@@ -266,6 +266,14 @@ async function fetchJSON(path, method, body) {
     endActivity();
   }
 }
+function closeTaxonomyBrowser() {
+  const browse = document.getElementById("tax-browse");
+  if (browse) browse.classList.add("hidden");
+  els.taxBrowseAll.setAttribute("aria-expanded", "false");
+  els.taxSearch.value = "";
+  renderTaxonomy();
+}
+
 function renderTaxonomy() {
   const q = els.taxSearch.value.toLowerCase();
   const list = els.taxList;
@@ -296,7 +304,10 @@ function renderTaxonomy() {
     btn.textContent = "+";
     btn.className = "add-btn";
     btn.setAttribute("aria-label", "Add " + s.name + " to profile");
-    btn.onclick = () => withBusy(btn, "Adding…", () => addProfileSkill(s.id))();
+    btn.onclick = async () => {
+      const ok = await withBusy(btn, "Adding…", () => addProfileSkill(s.id))();
+      if (ok) closeTaxonomyBrowser();
+    };
     row.appendChild(btn);
     list.appendChild(row);
     shown++;
