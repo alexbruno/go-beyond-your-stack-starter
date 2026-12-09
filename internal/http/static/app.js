@@ -1,4 +1,3 @@
-const BASE = "";
 const taxonomy = [];      // list of {id, name, parentId, category}
 const byId = {};          // id -> skill
 const profile = { skills: [], goal: null, gapOverrides: { added: [], removed: [] } };
@@ -59,8 +58,6 @@ const summary = {
   aiText: "Not configured",
   openAISettings: function () {
     switchStep(3); // AI Coach step (1-based)
-    const details = document.getElementById("ai-settings-details");
-    if (details) details.open = true;
   },
 };
 
@@ -626,13 +623,10 @@ function updateProviderDefaults(providerId) {
   if (meta) {
     d = { model: meta.defaultModel, richer: meta.richerModel, baseUrl: meta.requiresBaseUrl };
   } else {
-    const fallback = {
-      gemini: { model: "gemini-4-hydrogen", richer: "gemini-4-neon", baseUrl: false },
-      anthropic: { model: "claude-haiku-5-5", richer: "claude-sonnet-5-5", baseUrl: false },
-      openai: { model: "gpt-6-luna", richer: "gpt-6.1-terra", baseUrl: false },
-      custom: { model: "", richer: "", baseUrl: true },
-    };
-    d = fallback[providerId] || fallback.gemini;
+    const first = agentConfig.providers[0];
+    d = first
+      ? { model: first.defaultModel, richer: first.richerModel, baseUrl: first.requiresBaseUrl }
+      : { model: "", richer: "", baseUrl: false };
   }
   if (!agentConfig.configured || providerId !== agentConfig.provider) {
     els.agentModel.value = d.model;
@@ -937,7 +931,7 @@ function renderGapMatrix() {
     rows.push({ id, s, sk, stepCompleted, status });
   }
 
-  const readiness = targets.length === 0 ? 0 : Math.round(matchedTargets / targets.length * 100);
+  const readiness = readinessStats().percent;
   const hours = estimateHours(eff);
   const weeks = Math.ceil(hours / 4);
   const missingTotal = missing + partial;
@@ -1151,16 +1145,6 @@ function renderPath() {
   renderDependencyTree();
 }
 
-function nextStepLabel() {
-  if (!path || path.nextStepId == null) return "";
-  for (const s of path.steps) {
-    if (s.skill.id == path.nextStepId) {
-      return "Next step: " + (s.path && s.path.length ? s.path.join(" › ") : s.skill.name);
-    }
-  }
-  return "Next step: " + path.nextStepId;
-}
-
 async function promoteStep(skillId) {
   const res = await fetchJSON("/api/path/steps/" + skillId + "/promote", "POST");
   if (!res.ok) {
@@ -1190,14 +1174,7 @@ async function promoteStep(skillId) {
 function renderPathPhases() {
   els.phases.innerHTML = "";
   if (!path || !path.steps) return;
-  const steps = path.steps;
-  // Group by taxonomy depth: Phase 1 = depth 0, Phase 2 = depth 1, Phase 3 = depth >= 2
-  const phases = [[], [], []];
-  for (const s of steps) {
-    const depth = (s.path && s.path.length) ? s.path.length - 1 : 0;
-    const idx = depth >= 2 ? 2 : depth;
-    phases[idx].push(s);
-  }
+  const phases = phaseGroups(path.steps);
   let phaseNum = 1;
   let cumHours = 0;
   for (const phaseSteps of phases) {
@@ -2047,16 +2024,9 @@ function renderSummary() {
   summary.goalText = hasGoal
     ? (profile.goal.description || "") + " (" + profile.goal.type + ")"
     : "No goal set";
-  const targets = profile.goal ? profile.goal.targetSkills : [];
-  let matched = 0;
-  for (const id of targets) {
-    const sk = profile.skills.find((p) => p.skillId === id);
-    if ((sk && sk.level !== "Beginner") || isStepCompleted(id)) matched++;
-  }
-  const total = targets.length;
-  const readiness = total === 0 ? 0 : Math.round(matched / total * 100);
-  summary.readinessText = readiness + "% ready";
-  summary.readinessValue = readiness;
+  const stats = readinessStats();
+  summary.readinessText = stats.percent + "% ready";
+  summary.readinessValue = stats.percent;
   summary.gapText = gap.effective.length + " missing";
   let completed = 0, totalSteps = 0, pct = 0;
   if (path) {

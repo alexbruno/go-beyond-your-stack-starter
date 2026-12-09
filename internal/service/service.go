@@ -129,22 +129,7 @@ func (s *Service) SaveProfile(skills []domain.ProfileSkill, goal *domain.Goal) (
 func (s *Service) Gap() (GapView, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-
-	profileSkills := coveredProfileSkills(s.profile.Skills)
-
-	var targetSkills []int
-	if s.profile.Goal != nil {
-		targetSkills = append([]int{}, s.profile.Goal.TargetSkills...)
-	}
-	auto, addedRes, removedRes, effective := domain.Gap(s.tax, targetSkills,
-		s.profile.GapOverrides.Added, s.profile.GapOverrides.Removed, profileSkills)
-
-	return GapView{
-		Automatic: toSkills(auto),
-		Added:     toSkills(addedRes),
-		Removed:   toSkills(removedRes),
-		Effective: toSkills(effective),
-	}, nil
+	return s.gapLocked()
 }
 
 // SetOverrides replaces both override sets, validates, normalizes (removal

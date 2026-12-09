@@ -49,24 +49,13 @@ func FallbackPlan(profile domain.Profile, path domain.PathView) PlanResult {
 
 	result.Summary = fmt.Sprintf("Goal: %s. %d active steps, %d completed; start with %s.", desc, path.TotalCount, path.CompletedCount, nextPath)
 
-	// Precompute skill lookup for the path steps.
-	stepByID := make(map[int]domain.PathStep, len(path.Steps))
-	for _, st := range path.Steps {
-		stepByID[st.Skill.ID] = st
-	}
-	// Active skill IDs set.
-	activeIDs := make(map[int]struct{}, len(path.Steps))
-	for _, st := range path.Steps {
-		activeIDs[st.Skill.ID] = struct{}{}
-	}
-
 	steps := make([]PlanStep, 0, len(path.Steps))
 	for _, st := range path.Steps {
 		ps := PlanStep{
 			Skill:        st.Skill,
 			Path:         st.Path,
-			StudyFocus:   fallbackStudyFocus(st, stepByID, activeIDs),
-			Exercise:     fallbackExercise(st, stepByID, activeIDs),
+			StudyFocus:   fallbackStudyFocus(st),
+			Exercise:     fallbackExercise(st),
 			MasteryCheck: fallbackMasteryCheck(st.Skill.Name),
 		}
 		steps = append(steps, ps)
@@ -107,7 +96,7 @@ func nextStepPathLabel(path domain.PathView, nextID *int) string {
 	return "the next step"
 }
 
-func fallbackStudyFocus(st domain.PathStep, stepByID map[int]domain.PathStep, activeIDs map[int]struct{}) string {
+func fallbackStudyFocus(st domain.PathStep) string {
 	skill := st.Skill
 	// Determine if foundation: pending or context prerequisite exists, or an
 	// owned prerequisite is at Beginner.
@@ -142,7 +131,7 @@ func fallbackStudyFocus(st domain.PathStep, stepByID map[int]domain.PathStep, ac
 	return fmt.Sprintf("Apply %s in a focused exercise.", skill.Name)
 }
 
-func fallbackExercise(st domain.PathStep, stepByID map[int]domain.PathStep, activeIDs map[int]struct{}) string {
+func fallbackExercise(st domain.PathStep) string {
 	skill := st.Skill
 	prereqs := []string{}
 	for _, p := range st.OwnedPrerequisites {

@@ -40,12 +40,6 @@ func (e ProviderError) Error() string {
 	return fmt.Sprintf("agent provider %s: %s", e.Category, e.Message)
 }
 
-// IsProviderError reports whether err is (or wraps) a ProviderError.
-func IsProviderError(err error) bool {
-	var pe ProviderError
-	return errors.As(err, &pe)
-}
-
 // CategoryOf extracts the ErrCategory from an error, defaulting to ErrProvider.
 func CategoryOf(err error) ErrCategory {
 	var pe ProviderError
@@ -162,22 +156,6 @@ func generateJSON(ctx context.Context, urlStr string, body io.Reader, headers ma
 	}
 	text = truncateUTF8(text, maxTextBytes)
 	return text, nil
-}
-
-// AdapterName returns a short provider label for logging (safe, no secrets).
-func AdapterName(p ProviderID) string {
-	switch p {
-	case ProviderGemini:
-		return "gemini"
-	case ProviderAnthropic:
-		return "anthropic"
-	case ProviderOpenAI:
-		return "openai"
-	case ProviderCustom:
-		return "custom"
-	default:
-		return "unknown"
-	}
 }
 
 // NewProvider builds a Provider from a Config. The Config must already be

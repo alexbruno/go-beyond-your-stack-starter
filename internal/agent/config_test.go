@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -361,7 +362,7 @@ func TestFileConfigStoreRoundTrip(t *testing.T) {
 	}
 
 	// save
-	cfg = Config{Version: configFileVersion, Provider: ProviderGemini, APIKey: "sentinel-key", Model: "gemini-4-hydrogen"}
+	cfg = Config{Provider: ProviderGemini, APIKey: "sentinel-key", Model: "gemini-4-hydrogen"}
 	if err := store.Save(cfg); err != nil {
 		t.Fatal(err)
 	}
@@ -435,5 +436,25 @@ func TestFileConfigStoreCorrupt(t *testing.T) {
 	_, configured, err = store.Load()
 	if err != nil || configured {
 		t.Fatalf("invalid provider config should be not configured, got configured=%v err=%v", configured, err)
+	}
+}
+
+func TestFileConfigStoreLegacyInnerVersionIgnored(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "agent.json")
+	store := NewFileConfigStore(path)
+
+	// Legacy-shaped file: an extra "version" inside "config" (the removed field)
+	// is an unknown JSON field and must be ignored; the envelope version is authoritative.
+	legacy := fmt.Sprintf(`{"version":%d,"config":{"version":%d,"provider":"gemini","apiKey":"sentinel-key","model":"gemini-4-hydrogen"}}`, configFileVersion, configFileVersion)
+	if err := os.WriteFile(path, []byte(legacy), 0600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, configured, err := store.Load()
+	if err != nil || !configured {
+		t.Fatalf("expected legacy config to load, got configured=%v err=%v", configured, err)
+	}
+	if loaded.Provider != ProviderGemini || loaded.APIKey != "sentinel-key" || loaded.Model != "gemini-4-hydrogen" {
+		t.Fatalf("unexpected loaded config: %+v", loaded)
 	}
 }

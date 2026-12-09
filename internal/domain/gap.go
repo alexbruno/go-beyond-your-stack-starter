@@ -5,14 +5,6 @@ import (
 	"strings"
 )
 
-// gapResult holds the computed gap sets.
-type gapResult struct {
-	Automatic []*Skill
-	Added     []*Skill
-	Removed   []*Skill
-	Effective []*Skill
-}
-
 // byDepthNameID sorts skills by depth asc, then lowercase name asc, then ID asc.
 type byDepthNameID struct {
 	skills []*Skill

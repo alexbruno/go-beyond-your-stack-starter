@@ -36,7 +36,6 @@ func (p ProviderID) IsValid() bool {
 
 // Config is the persisted agent configuration (apiKey never leaves data/).
 type Config struct {
-	Version  int        `json:"version"`
 	Provider ProviderID `json:"provider"`
 	APIKey   string     `json:"apiKey"`
 	Model    string     `json:"model"`
@@ -89,31 +88,12 @@ func ProviderMetadata(id ProviderID) *ProviderInfo {
 }
 
 // defaultModelFor returns the default model for a built-in provider, or "" for Custom.
+// It reads the single metadata table in DefaultModels so model strings live in one place.
 func defaultModelFor(p ProviderID) string {
-	switch p {
-	case ProviderGemini:
-		return "gemini-4-hydrogen"
-	case ProviderAnthropic:
-		return "claude-haiku-5-5"
-	case ProviderOpenAI:
-		return "gpt-6-luna"
-	default:
-		return ""
+	if m := ProviderMetadata(p); m != nil {
+		return m.DefaultModel
 	}
-}
-
-// richerModelFor returns the richer model suggestion for a built-in provider, or "".
-func richerModelFor(p ProviderID) string {
-	switch p {
-	case ProviderGemini:
-		return "gemini-4-neon"
-	case ProviderAnthropic:
-		return "claude-sonnet-5-5"
-	case ProviderOpenAI:
-		return "gpt-6.1-terra"
-	default:
-		return ""
-	}
+	return ""
 }
 
 // Input is the agent input built from a single service snapshot (profile +
@@ -333,17 +313,7 @@ func NormalizeBaseURL(raw string) (string, error) {
 		return "", err
 	}
 	u, _ := url.Parse(trimmed)
-	scheme := u.Scheme
-	if scheme == "" {
-		scheme = "https"
-	}
-	host := u.Host
-	if u.Scheme == "" {
-		// No scheme: treat the whole thing as host:port/path.
-		host = strings.TrimSuffix(trimmed, "/")
-	} else {
-		host = u.Scheme + "://" + u.Host
-	}
+	host := u.Scheme + "://" + u.Host
 	// Preserve the path, trim only a trailing slash.
 	path := strings.TrimSuffix(u.Path, "/")
 	if path == "" {

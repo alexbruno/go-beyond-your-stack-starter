@@ -288,7 +288,6 @@ func parsePlanResult(text string, input Input, fp string) (PlanResult, bool) {
 	// Validate and dedupe AI steps; keep only active-path steps with complete
 	// fields, in first-seen order.
 	aiSteps := map[int]PlanStepAI{}
-	order := []int{}
 	seen := make(map[int]struct{})
 	for _, s := range payload.Steps {
 		if _, ok := activeIDs[s.SkillID]; !ok {
@@ -302,7 +301,6 @@ func parsePlanResult(text string, input Input, fp string) (PlanResult, bool) {
 		}
 		seen[s.SkillID] = struct{}{}
 		aiSteps[s.SkillID] = s
-		order = append(order, s.SkillID)
 	}
 
 	if len(input.Path.Steps) > 0 && len(aiSteps) == 0 {
@@ -310,10 +308,6 @@ func parsePlanResult(text string, input Input, fp string) (PlanResult, bool) {
 	}
 
 	steps := make([]PlanStep, 0, len(input.Path.Steps))
-	stepByID := make(map[int]domain.PathStep, len(input.Path.Steps))
-	for _, st := range input.Path.Steps {
-		stepByID[st.Skill.ID] = st
-	}
 	for _, st := range input.Path.Steps {
 		if ai, ok := aiSteps[st.Skill.ID]; ok {
 			steps = append(steps, PlanStep{
@@ -329,8 +323,8 @@ func parsePlanResult(text string, input Input, fp string) (PlanResult, bool) {
 		steps = append(steps, PlanStep{
 			Skill:        st.Skill,
 			Path:         st.Path,
-			StudyFocus:   fallbackStudyFocus(st, stepByID, activeIDs),
-			Exercise:     fallbackExercise(st, stepByID, activeIDs),
+			StudyFocus:   fallbackStudyFocus(st),
+			Exercise:     fallbackExercise(st),
 			MasteryCheck: fallbackMasteryCheck(st.Skill.Name),
 		})
 	}

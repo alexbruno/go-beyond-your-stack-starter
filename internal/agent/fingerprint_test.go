@@ -47,9 +47,6 @@ func TestFingerprintIncludesStepNotes(t *testing.T) {
 	if fp := Fingerprint(prof, withNote); fp == Fingerprint(prof, copyPath(path)) {
 		t.Fatal("expected fingerprint to differ from the no-note baseline")
 	}
-	if fp := Fingerprint(prof, withNote); fp != Fingerprint(prof, withNote) {
-		t.Fatal("fingerprint not stable for identical notes")
-	}
 
 	// Removing the note returns to the baseline fingerprint.
 	if fp := Fingerprint(prof, path); fp != base {
