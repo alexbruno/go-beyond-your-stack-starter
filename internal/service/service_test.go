@@ -45,14 +45,31 @@ func TestServiceDeepCopyRead(t *testing.T) {
 	if _, err := svc.SaveProfile([]domain.ProfileSkill{{SkillID: 7, Level: domain.Beginner, Years: 1}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	p, err := svc.Profile()
+	p := svc.Profile()
+	p.Skills[0].SkillID = 999 // mutate the copy
+	got := svc.Profile()
+	if len(got.Skills) != 1 || got.Skills[0].SkillID != 7 {
+		t.Fatal("Profile() returned aliased slice")
+	}
+}
+
+// TestServiceSnapshot covers Snapshot returning profile + path under one lock.
+func TestServiceSnapshot(t *testing.T) {
+	store := &FakeStore{}
+	tax := mustTax(t)
+	svc, err := NewService(store, tax)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p.Skills[0].SkillID = 999 // mutate the copy
-	got, _ := svc.Profile()
-	if len(got.Skills) != 1 || got.Skills[0].SkillID != 7 {
-		t.Fatal("Profile() returned aliased slice")
+	if _, err := svc.SaveProfile([]domain.ProfileSkill{{SkillID: 7, Level: domain.Beginner, Years: 1}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	profile, path := svc.Snapshot()
+	if len(profile.Skills) != 1 || profile.Skills[0].SkillID != 7 {
+		t.Fatalf("unexpected profile: %+v", profile.Skills)
+	}
+	if path.State != domain.StateNoGoal {
+		t.Fatalf("expected no_goal, got %s", path.State)
 	}
 }
 
@@ -73,7 +90,7 @@ func TestServiceSaveProfilePersistsAndClearsRemoval(t *testing.T) {
 	if _, err := svc.SetOverrides(nil, []int{113}); err != nil {
 		t.Fatal(err)
 	}
-	gv, _ := svc.Gap()
+	gv := svc.Gap()
 	if len(gv.Removed) != 1 || gv.Removed[0].ID != 113 {
 		t.Fatalf("expected removed [113], got %+v", gv.Removed)
 	}
@@ -84,7 +101,7 @@ func TestServiceSaveProfilePersistsAndClearsRemoval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gv, _ = svc.Gap()
+	gv = svc.Gap()
 	if len(gv.Removed) != 0 {
 		t.Fatalf("expected removal cleared, got %+v", gv.Removed)
 	}
@@ -118,10 +135,7 @@ func TestServicePersistenceAcrossInstances(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := svc2.Profile()
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := svc2.Profile()
 	if len(p.Skills) != 1 || p.Skills[0].SkillID != 7 {
 		t.Fatalf("expected persisted skill, got %+v", p.Skills)
 	}
@@ -154,10 +168,7 @@ func TestServiceGapView(t *testing.T) {
 		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
 		t.Fatal(err)
 	}
-	gv, err := svc.Gap()
-	if err != nil {
-		t.Fatal(err)
-	}
+	gv := svc.Gap()
 	if !reflect.DeepEqual(ids(gv.Automatic), []int{7, 33, 113}) {
 		t.Fatalf("automatic = %v", ids(gv.Automatic))
 	}
@@ -182,7 +193,7 @@ func TestServiceGapEmptyWithoutGoal(t *testing.T) {
 	if _, err := svc.SetOverrides([]int{13}, nil); err != nil {
 		t.Fatal(err)
 	}
-	gv, _ := svc.Gap()
+	gv := svc.Gap()
 	if len(gv.Effective) == 0 {
 		t.Fatal("expected non-empty effective with goal")
 	}
@@ -191,7 +202,7 @@ func TestServiceGapEmptyWithoutGoal(t *testing.T) {
 	if _, err := svc.SaveProfile([]domain.ProfileSkill{}, nil); err != nil {
 		t.Fatal(err)
 	}
-	gv, _ = svc.Gap()
+	gv = svc.Gap()
 	if len(gv.Automatic) != 0 {
 		t.Fatalf("expected empty automatic without goal, got %v", ids(gv.Automatic))
 	}
@@ -219,10 +230,7 @@ func TestServicePathNoGoal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pv, err := svc.Path()
-	if err != nil {
-		t.Fatal(err)
-	}
+	pv := svc.Path()
 	if pv.State != domain.StateNoGoal {
 		t.Fatalf("expected no_goal, got %s", pv.State)
 	}
@@ -243,10 +251,7 @@ func TestServicePathSpecExample(t *testing.T) {
 		&domain.Goal{Type: domain.RoleType, Description: "Next.js", TargetSkills: []int{113}}); err != nil {
 		t.Fatal(err)
 	}
-	pv, err := svc.Path()
-	if err != nil {
-		t.Fatal(err)
-	}
+	pv := svc.Path()
 	if got := ids(domainSlice(pv.Steps)); !sliceEqInts(got, []int{33, 113}) {
 		t.Fatalf("expected order [33, 113], got %v", got)
 	}
@@ -273,7 +278,7 @@ func TestServicePathProgressPersistedAndRestored(t *testing.T) {
 	if _, err := svc.UpdateStep(33, true, strPtr("done")); err != nil {
 		t.Fatal(err)
 	}
-	pv, _ := svc.Path()
+	pv := svc.Path()
 	if pv.CompletedCount != 1 || pv.Percent != 50 {
 		t.Fatalf("expected 1/2 50%%, got %d/%d %d%%", pv.CompletedCount, pv.TotalCount, pv.Percent)
 	}
@@ -286,11 +291,11 @@ func TestServicePathProgressPersistedAndRestored(t *testing.T) {
 		nil); err != nil {
 		t.Fatal(err)
 	}
-	pv, _ = svc.Path()
+	pv = svc.Path()
 	if pv.State != domain.StateNoGoal || len(pv.Steps) != 0 {
 		t.Fatalf("expected no_goal empty path, got %s %d steps", pv.State, len(pv.Steps))
 	}
-	prof, _ := svc.Profile()
+	prof := svc.Profile()
 	if _, ok := prof.Progress[33]; !ok {
 		t.Fatal("expected progress for 33 to be preserved after leaving path")
 	}
@@ -300,7 +305,7 @@ func TestServicePathProgressPersistedAndRestored(t *testing.T) {
 		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
 		t.Fatal(err)
 	}
-	pv, _ = svc.Path()
+	pv = svc.Path()
 	if len(pv.Steps) != 2 || pv.Steps[0].Skill.ID != 33 || !pv.Steps[0].Completed ||
 		pv.Steps[1].Skill.ID != 113 {
 		t.Fatalf("expected restored completed step 33 then 113, got %+v", pv.Steps)
@@ -371,7 +376,7 @@ func TestServiceUpdateStepNoteTrimmedBeforeLengthCheck(t *testing.T) {
 	if _, err := svc.UpdateStep(33, true, strPtr(padded280)); err != nil {
 		t.Fatalf("expected padded 280-rune note accepted, got %v", err)
 	}
-	prof, _ := svc.Profile()
+	prof := svc.Profile()
 	if prof.Progress[33].Note != strings.Repeat("a", 277) {
 		t.Fatalf("expected note trimmed to 277 runes, got %q", prof.Progress[33].Note)
 	}
@@ -411,7 +416,7 @@ func TestServiceUpdateStepRoundTrip(t *testing.T) {
 		t.Fatalf("expected 50%%, got %d", pv.Percent)
 	}
 	// Note is trimmed.
-	prof, _ := svc.Profile()
+	prof := svc.Profile()
 	if prof.Progress[33].Note != "finished the tutorial" {
 		t.Fatalf("expected trimmed note, got %q", prof.Progress[33].Note)
 	}
@@ -421,7 +426,7 @@ func TestServiceUpdateStepRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prof, _ = svc.Profile()
+	prof = svc.Profile()
 	if _, ok := prof.Progress[33]; ok {
 		t.Fatal("expected progress entry deleted on unmark with no note")
 	}
@@ -434,7 +439,7 @@ func TestServiceUpdateStepRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prof, _ = svc.Profile()
+	prof = svc.Profile()
 	if prog := prof.Progress[33]; prog.Completed || prog.Note != "paused" {
 		t.Fatalf("expected incomplete with note 'paused', got %+v", prog)
 	}
@@ -454,13 +459,10 @@ func TestServiceProfileDeepCopiesProgress(t *testing.T) {
 	if _, err := svc.UpdateStep(33, true, strPtr("note")); err != nil {
 		t.Fatal(err)
 	}
-	p, err := svc.Profile()
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := svc.Profile()
 	// Mutate the returned map.
 	delete(p.Progress, 33)
-	p2, _ := svc.Profile()
+	p2 := svc.Profile()
 	if _, ok := p2.Progress[33]; !ok || !p2.Progress[33].Completed {
 		t.Fatal("Profile() returned aliased progress map")
 	}
@@ -514,10 +516,7 @@ func TestServiceConcurrentSaveProfileAndUpdateStep(t *testing.T) {
 		t.Fatalf("SaveProfile failed: %v", saveErr)
 	}
 
-	prof, err := svc.Profile()
-	if err != nil {
-		t.Fatal(err)
-	}
+	prof := svc.Profile()
 	if !prof.Progress[33].Completed {
 		t.Fatal("completion was lost by a concurrent SaveProfile")
 	}
@@ -580,10 +579,7 @@ func TestServiceTrimBeforeStorage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	p, err := svc.Profile()
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := svc.Profile()
 	if len(p.Skills) != 1 || p.Skills[0].Note != "hello" {
 		t.Fatalf("expected trimmed note 'hello', got %q", p.Skills[0].Note)
 	}
@@ -608,7 +604,7 @@ func TestServiceSaveProfileFiltersAddedOwned(t *testing.T) {
 	if _, err := svc.SetOverrides([]int{13}, nil); err != nil {
 		t.Fatal(err)
 	}
-	gv, _ := svc.Gap()
+	gv := svc.Gap()
 	if len(gv.Added) != 1 || gv.Added[0].ID != 13 {
 		t.Fatalf("expected added [13], got %v", ids(gv.Added))
 	}
@@ -618,7 +614,7 @@ func TestServiceSaveProfileFiltersAddedOwned(t *testing.T) {
 		&domain.Goal{Type: domain.RoleType, Description: "x", TargetSkills: []int{113}}); err != nil {
 		t.Fatal(err)
 	}
-	gv, _ = svc.Gap()
+	gv = svc.Gap()
 	if len(gv.Added) != 0 {
 		t.Fatalf("expected added to be empty (13 now owned), got %v", ids(gv.Added))
 	}
@@ -696,10 +692,7 @@ func TestServiceAddStepNoteTimelineAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pv2, err := svc2.Path()
-	if err != nil {
-		t.Fatal(err)
-	}
+	pv2 := svc2.Path()
 	if !reflect.DeepEqual(pv2.Steps[0].Notes, notes) {
 		t.Fatalf("persisted notes mismatch: got %+v, want %+v", pv2.Steps[0].Notes, notes)
 	}
@@ -727,7 +720,7 @@ func TestServiceAddStepNoteCap(t *testing.T) {
 			t.Fatalf("note %d: unexpected error: %v", i, err)
 		}
 	}
-	prof, _ := svc.Profile()
+	prof := svc.Profile()
 	if len(prof.Progress[33].Notes) != 199 {
 		t.Fatalf("expected 199 notes, got %d", len(prof.Progress[33].Notes))
 	}
@@ -736,7 +729,7 @@ func TestServiceAddStepNoteCap(t *testing.T) {
 	if _, err := svc.AddStepNote(33, "note 199"); err != nil {
 		t.Fatalf("expected 200th note accepted, got %v", err)
 	}
-	prof, _ = svc.Profile()
+	prof = svc.Profile()
 	if len(prof.Progress[33].Notes) != 200 {
 		t.Fatalf("expected 200 notes, got %d", len(prof.Progress[33].Notes))
 	}
@@ -747,7 +740,7 @@ func TestServiceAddStepNoteCap(t *testing.T) {
 	} else if code(err) != "invalid_note" {
 		t.Fatalf("expected invalid_note, got %v", err)
 	}
-	prof, _ = svc.Profile()
+	prof = svc.Profile()
 	if len(prof.Progress[33].Notes) != 200 {
 		t.Fatalf("expected timeline to stay at 200, got %d", len(prof.Progress[33].Notes))
 	}
@@ -788,15 +781,9 @@ func TestServiceUpdateStepPreservesNotesAndDeepCopies(t *testing.T) {
 	}
 
 	// Profile() deep-copies Notes slice.
-	prof, err := svc.Profile()
-	if err != nil {
-		t.Fatal(err)
-	}
+	prof := svc.Profile()
 	prof.Progress[33].Notes[0].Text = "mutated"
-	prof2, err := svc.Profile()
-	if err != nil {
-		t.Fatal(err)
-	}
+	prof2 := svc.Profile()
 	if prof2.Progress[33].Notes[0].Text != "milestone 1" {
 		t.Fatal("Profile() aliased StepProgress.Notes slice")
 	}
@@ -830,10 +817,7 @@ func TestServiceBeginnerTargetEntersGapAndPath(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	gv, err := svc.Gap()
-	if err != nil {
-		t.Fatal(err)
-	}
+	gv := svc.Gap()
 	// Beginner JavaScript(7) is no longer covered: it enters the gap as a
 	// prerequisite of targeted Node.js(33). Covered 52/13 are excluded.
 	if got := ids(gv.Automatic); !sliceEqInts(got, []int{7, 33}) {
@@ -843,10 +827,7 @@ func TestServiceBeginnerTargetEntersGapAndPath(t *testing.T) {
 		t.Fatalf("expected effective [7 33], got %v", got)
 	}
 
-	pv, err := svc.Path()
-	if err != nil {
-		t.Fatal(err)
-	}
+	pv := svc.Path()
 	if got := ids(domainSlice(pv.Steps)); !sliceEqInts(got, []int{7, 33}) {
 		t.Fatalf("expected path steps [7 33], got %v", got)
 	}
@@ -916,10 +897,7 @@ func TestServiceBeginnerPrerequisiteIsPartial(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	gv, err := svc.Gap()
-	if err != nil {
-		t.Fatal(err)
-	}
+	gv := svc.Gap()
 	// SQL(92) is Beginner -> not covered -> appears in the gap alongside 14.
 	if got := ids(gv.Automatic); !sliceEqInts(got, []int{92, 14}) {
 		t.Fatalf("expected automatic [92 14], got %v", got)
@@ -928,10 +906,7 @@ func TestServiceBeginnerPrerequisiteIsPartial(t *testing.T) {
 		t.Fatalf("expected effective [92 14], got %v", got)
 	}
 
-	pv, err := svc.Path()
-	if err != nil {
-		t.Fatal(err)
-	}
+	pv := svc.Path()
 	if got := ids(domainSlice(pv.Steps)); !sliceEqInts(got, []int{92, 14}) {
 		t.Fatalf("expected path steps [92 14], got %v", got)
 	}
@@ -1015,10 +990,7 @@ func TestServicePromoteBeginnerPreservesYearsAndNote(t *testing.T) {
 
 	// Promotion graduates the skill out of the effective gap (D15 interaction).
 	// The unowned ancestor JavaScript(7) remains missing, but 33 must be gone.
-	gv, err := svc.Gap()
-	if err != nil {
-		t.Fatal(err)
-	}
+	gv := svc.Gap()
 	for _, s := range gv.Effective {
 		if s.ID == 33 {
 			t.Fatalf("expected 33 to leave the effective gap after promotion, got %v", ids(gv.Effective))
@@ -1045,10 +1017,7 @@ func TestServicePromoteAlreadyPromoted(t *testing.T) {
 			t.Fatalf("level %s: expected already_promoted, got %v", level, err)
 		}
 
-		prof, err := svc.Profile()
-		if err != nil {
-			t.Fatal(err)
-		}
+		prof := svc.Profile()
 		if len(prof.Skills) != 1 {
 			t.Fatalf("level %s: expected profile untouched, got %+v", level, prof.Skills)
 		}
@@ -1126,10 +1095,7 @@ func TestServicePromoteRemovesOverrides(t *testing.T) {
 	if _, err := svc.PromoteStep(33); err != nil {
 		t.Fatalf("PromoteStep(33): %v", err)
 	}
-	gv, err := svc.Gap()
-	if err != nil {
-		t.Fatal(err)
-	}
+	gv := svc.Gap()
 	if got := ids(gv.Added); !sliceEqInts(got, []int{13}) {
 		t.Fatalf("expected added [13] (33 removed), got %v", got)
 	}
@@ -1154,7 +1120,7 @@ func TestServiceUpdateStepOmitsNotePreservesExisting(t *testing.T) {
 	if _, err := svc.UpdateStep(33, true, strPtr("original note")); err != nil {
 		t.Fatal(err)
 	}
-	prof, _ := svc.Profile()
+	prof := svc.Profile()
 	if prof.Progress[33].Note != "original note" {
 		t.Fatalf("expected note 'original note', got %q", prof.Progress[33].Note)
 	}
@@ -1163,7 +1129,7 @@ func TestServiceUpdateStepOmitsNotePreservesExisting(t *testing.T) {
 	if _, err := svc.UpdateStep(33, true, nil); err != nil {
 		t.Fatal(err)
 	}
-	prof, _ = svc.Profile()
+	prof = svc.Profile()
 	if prog := prof.Progress[33]; !prog.Completed || prog.Note != "original note" {
 		t.Fatalf("expected completed=true and note preserved, got %+v", prog)
 	}
@@ -1189,7 +1155,7 @@ func TestServiceUpdateStepExplicitEmptyNoteClears(t *testing.T) {
 	if _, err := svc.UpdateStep(33, true, strPtr("")); err != nil {
 		t.Fatal(err)
 	}
-	prof, _ := svc.Profile()
+	prof := svc.Profile()
 	if prog := prof.Progress[33]; !prog.Completed || prog.Note != "" {
 		t.Fatalf("expected completed=true and note cleared, got %+v", prog)
 	}
@@ -1211,7 +1177,7 @@ func TestServiceUpdateStepOmitsNoteUnmarkDropsEntry(t *testing.T) {
 	if _, err := svc.UpdateStep(33, false, nil); err != nil {
 		t.Fatal(err)
 	}
-	prof, _ := svc.Profile()
+	prof := svc.Profile()
 	if _, ok := prof.Progress[33]; ok {
 		t.Fatal("expected progress entry deleted on unmark with omitted note and no timeline entries")
 	}

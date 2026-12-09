@@ -213,6 +213,61 @@ func TestServeGracefulShutdownWaitsForInFlight(t *testing.T) {
 	}
 }
 
+// TestRunPreCancelledContextReturns covers SPEC §4.1 R5 / AC-5: Run with a
+// pre-cancelled context returns without hanging (no real request is served).
+func TestRunPreCancelledContextReturns(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	mux := http.NewServeMux()
+	err := Run(ctx, "127.0.0.1:0", mux)
+	if err != nil && err != http.ErrServerClosed {
+		t.Fatalf("Run returned unexpected error: %v", err)
+	}
+}
+
+// TestServePreCancelledContextReturns covers SPEC §4.1 R5 / AC-5: serve with a
+// pre-cancelled context must return without hanging and without serving a
+// request. Bind 127.0.0.1:0, cancel before calling serve, assert it returns.
+func TestServePreCancelledContextReturns(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // pre-cancelled before serve
+
+	served := make(chan struct{})
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(served)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	})
+
+	serveErr := make(chan error, 1)
+	go func() {
+		serveErr <- serve(ctx, ln, handler)
+	}()
+
+	select {
+	case err := <-serveErr:
+		if err != nil && err != http.ErrServerClosed {
+			t.Fatalf("serve returned unexpected error: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("serve did not return with pre-cancelled context")
+	}
+
+	// No request should have been served.
+	select {
+	case <-served:
+		t.Fatal("request was served despite pre-cancelled context")
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
 // fakeAddr returns a fixed String() so we can exercise every host shape,
 // including "localhost" and "" which net.TCPAddr cannot represent.
 type fakeAddr struct {
@@ -306,5 +361,51 @@ func TestContentTypeMediaTypeTable(t *testing.T) {
 				t.Fatalf("expected unsupported_media_type, got %q", code)
 			}
 		})
+	}
+}
+
+// TestSignalContext covers SignalContext returning a context that is cancelled
+// when the cancel function is invoked.
+func TestSignalContext(t *testing.T) {
+	ctx, cancel := SignalContext()
+	if ctx == nil {
+		t.Fatal("expected non-nil context")
+	}
+	cancel()
+	select {
+	case <-ctx.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("context was not cancelled")
+	}
+}
+
+// TestHostAllowedEmptyHost covers hostAllowed returning false for an empty
+// Host header (no hostname to allowlist).
+func TestHostAllowedEmptyHost(t *testing.T) {
+	r, _ := http.NewRequest(http.MethodGet, "/api/taxonomy", nil)
+	r.Host = ""
+	if hostAllowed(r) {
+		t.Fatal("expected hostAllowed to reject empty Host")
+	}
+}
+
+// TestWriteJSONEncodeFailure covers writeJSON logging an encode failure
+// without panicking when the value cannot be encoded (e.g. a channel).
+func TestWriteJSONEncodeFailure(t *testing.T) {
+	oldWriter := log.Writer()
+	buf := &bytes.Buffer{}
+	log.SetOutput(buf)
+	defer log.SetOutput(oldWriter)
+
+	w := httptest.NewRecorder()
+	ch := make(chan int)
+	writeJSON(w, http.StatusOK, ch)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected status to remain 200, got %d", w.Code)
+	}
+	got := buf.String()
+	if !strings.Contains(got, "write json:") {
+		t.Fatalf("expected log to contain 'write json:', got %q", got)
 	}
 }

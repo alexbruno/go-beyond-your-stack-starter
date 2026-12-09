@@ -32,12 +32,9 @@ type agentSuggestRequest struct {
 
 // snapshotInput builds an agent.Input from a single service snapshot (profile
 // + path under one RLock) so the path and fingerprint are consistent.
-func (h *handlers) snapshotInput() (agent.Input, error) {
-	profile, path, err := h.svc.Snapshot()
-	if err != nil {
-		return agent.Input{}, err
-	}
-	return agent.Input{Profile: profile, Path: path}, nil
+func (h *handlers) snapshotInput() agent.Input {
+	profile, path := h.svc.Snapshot()
+	return agent.Input{Profile: profile, Path: path}
 }
 
 func (h *handlers) handleAgentStatus(w http.ResponseWriter, r *http.Request) {
@@ -45,11 +42,7 @@ func (h *handlers) handleAgentStatus(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "method_not_allowed", "GET required")
 		return
 	}
-	input, err := h.snapshotInput()
-	if err != nil {
-		writeInternal(w, r, err)
-		return
-	}
+	input := h.snapshotInput()
 	status, err := h.agentSvc.Status(input)
 	if err != nil {
 		writeInternal(w, r, err)
@@ -67,11 +60,7 @@ func (h *handlers) handleAgentConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	input, err := h.snapshotInput()
-	if err != nil {
-		writeInternal(w, r, err)
-		return
-	}
+	input := h.snapshotInput()
 
 	if r.Method == http.MethodDelete {
 		status, err := h.agentSvc.ClearConfig(input)
@@ -120,11 +109,7 @@ func (h *handlers) handleAgentPlan(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "method_not_allowed", "POST required")
 		return
 	}
-	input, err := h.snapshotInput()
-	if err != nil {
-		writeInternal(w, r, err)
-		return
-	}
+	input := h.snapshotInput()
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		writeError(w, "invalid_json", "could not read request body")
@@ -148,11 +133,7 @@ func (h *handlers) handleAgentSuggest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "method_not_allowed", "POST required")
 		return
 	}
-	input, err := h.snapshotInput()
-	if err != nil {
-		writeInternal(w, r, err)
-		return
-	}
+	input := h.snapshotInput()
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		writeError(w, "invalid_json", "could not read request body")
@@ -184,11 +165,7 @@ func (h *handlers) handleAgentReplan(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "method_not_allowed", "POST required")
 		return
 	}
-	input, err := h.snapshotInput()
-	if err != nil {
-		writeInternal(w, r, err)
-		return
-	}
+	input := h.snapshotInput()
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		writeError(w, "invalid_json", "could not read request body")

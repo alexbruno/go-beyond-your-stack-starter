@@ -2,9 +2,11 @@ package storage
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/alexbruno/go-beyond-your-stack-starter/internal/domain"
@@ -154,5 +156,177 @@ func TestFileStoreNoTempLeftovers(t *testing.T) {
 	}
 	if len(entries) != 1 || entries[0].Name() != "state.json" {
 		t.Fatalf("expected only state.json, got %v", entries)
+	}
+}
+
+func TestFileStoreLoadNullSlices(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "state.json")
+	// v2 state with null slices should materialize to non-nil empty slices.
+	if err := os.WriteFile(path, []byte(`{"version":2,"profile":{"skills":null,"goal":null,"gapOverrides":{"added":null,"removed":null},"progress":null}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	fs := NewFileStore(path)
+	got, err := fs.Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got.Skills == nil {
+		t.Fatal("expected Skills to be non-nil empty slice")
+	}
+	if got.GapOverrides.Added == nil {
+		t.Fatal("expected GapOverrides.Added to be non-nil empty slice")
+	}
+	if got.GapOverrides.Removed == nil {
+		t.Fatal("expected GapOverrides.Removed to be non-nil empty slice")
+	}
+}
+
+// TestFileStoreLoadReadError covers SPEC §4.1 R5 / AC-5: Load must return a
+// wrapped error when the state file exists but cannot be read (e.g. no read
+// permission), rather than returning an empty profile.
+func TestFileStoreLoadReadError(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "state.json")
+	if err := os.WriteFile(path, []byte("secret"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(path, 0o600)
+
+	fs := NewFileStore(path)
+	if _, err := fs.Load(); err == nil {
+		t.Fatal("expected Load to error on unreadable file")
+	}
+}
+
+// TestFileStoreSaveDirNotCreatable covers SPEC §4.1 R5 / AC-5: Save must
+// return a wrapped error when the state file's parent cannot be created as a
+// directory, leave the destination untouched, and leave no .tmp file behind.
+func TestFileStoreSaveDirNotCreatable(t *testing.T) {
+	dir := t.TempDir()
+	// Make the would-be parent path a regular file so MkdirAll cannot create it.
+	blocker := filepath.Join(dir, "blocker")
+	if err := os.WriteFile(blocker, []byte("data"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(blocker, "state.json")
+	fs := NewFileStore(path)
+
+	// Destination does not exist yet.
+	if _, err := os.Stat(path); err == nil {
+		t.Fatal("destination should not exist yet")
+	}
+
+	err := fs.Save(emptyProfile())
+	if err == nil {
+		t.Fatal("expected Save to error when dir cannot be created")
+	}
+	if errors.Unwrap(err) == nil {
+		t.Fatalf("expected wrapped error, got %v", err)
+	}
+
+	// Destination untouched.
+	if _, err := os.Stat(path); err == nil {
+		t.Fatal("destination should still not exist after failed Save")
+	}
+
+	// No .tmp file remains in the parent dir (blocker is a file, not a dir).
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if filepath.Ext(e.Name()) == ".tmp" || strings.HasPrefix(e.Name(), ".state-") {
+			t.Fatalf("unexpected temp file leftover: %s", e.Name())
+		}
+	}
+}
+
+// TestFileStoreSaveReadOnlyDir covers SPEC §4.1 R5 / AC-5: Save must return a
+// wrapped error when the target directory is not writable, leave the
+// destination untouched, and leave no .tmp file behind.
+func TestFileStoreSaveReadOnlyDir(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "state.json")
+	fs := NewFileStore(path)
+
+	// First a successful save to create the directory.
+	if err := fs.Save(emptyProfile()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0o700)
+
+	// Overwrite should fail because the directory is not writable.
+	orig, _ := os.ReadFile(path)
+	err := fs.Save(emptyProfile())
+	if err == nil {
+		t.Fatal("expected Save to error on read-only dir")
+	}
+	if errors.Unwrap(err) == nil {
+		t.Fatalf("expected wrapped error, got %v", err)
+	}
+
+	// Destination untouched.
+	got, _ := os.ReadFile(path)
+	if string(got) != string(orig) {
+		t.Fatal("destination was modified by failed Save")
+	}
+
+	// No .tmp file remains.
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".state-") {
+			t.Fatalf("unexpected temp file leftover: %s", e.Name())
+		}
+	}
+}
+
+// TestFileStoreSaveRenameFailure covers SPEC §4.1 R5 / AC-5: Save must return
+// a wrapped error when os.Rename cannot replace the destination (e.g. the
+// destination path is an existing directory), leave the destination untouched,
+// and leave no .tmp file behind.
+func TestFileStoreSaveRenameFailure(t *testing.T) {
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "dest")
+	if err := os.Mkdir(dest, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	fs := NewFileStore(dest)
+
+	err := fs.Save(emptyProfile())
+	if err == nil {
+		t.Fatal("expected Save to error when destination is a directory")
+	}
+	if errors.Unwrap(err) == nil {
+		t.Fatalf("expected wrapped error, got %v", err)
+	}
+
+	// Destination untouched (still a directory).
+	info, err := os.Stat(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !info.IsDir() {
+		t.Fatal("destination was replaced by failed Save")
+	}
+
+	// No .tmp file remains.
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".state-") {
+			t.Fatalf("unexpected temp file leftover: %s", e.Name())
+		}
 	}
 }

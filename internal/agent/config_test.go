@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -456,5 +457,130 @@ func TestFileConfigStoreLegacyInnerVersionIgnored(t *testing.T) {
 	}
 	if loaded.Provider != ProviderGemini || loaded.APIKey != "sentinel-key" || loaded.Model != "gemini-4-hydrogen" {
 		t.Fatalf("unexpected loaded config: %+v", loaded)
+	}
+}
+
+// TestFileConfigStoreSaveDirNotCreatable covers SPEC §4.1 R5 / AC-5: Save must
+// return a wrapped error when the config file's parent cannot be created as a
+// directory, leave the destination untouched, and leave no .tmp file behind.
+func TestFileConfigStoreSaveDirNotCreatable(t *testing.T) {
+	dir := t.TempDir()
+	blocker := filepath.Join(dir, "blocker")
+	if err := os.WriteFile(blocker, []byte("data"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(blocker, "agent.json")
+	store := NewFileConfigStore(path)
+
+	cfg := Config{Provider: ProviderGemini, APIKey: "sentinel-key", Model: "gemini-4-hydrogen"}
+	err := store.Save(cfg)
+	if err == nil {
+		t.Fatal("expected Save to error when dir cannot be created")
+	}
+	if errors.Unwrap(err) == nil {
+		t.Fatalf("expected wrapped error, got %v", err)
+	}
+
+	// Destination untouched.
+	if _, err := os.Stat(path); err == nil {
+		t.Fatal("destination should still not exist after failed Save")
+	}
+
+	// No .tmp file remains.
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".agent-") {
+			t.Fatalf("unexpected temp file leftover: %s", e.Name())
+		}
+	}
+}
+
+// TestFileConfigStoreSaveReadOnlyDir covers SPEC §4.1 R5 / AC-5: Save must
+// return a wrapped error when the target directory is not writable, leave the
+// destination untouched, and leave no .tmp file behind.
+func TestFileConfigStoreSaveReadOnlyDir(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "agent.json")
+	store := NewFileConfigStore(path)
+
+	cfg := Config{Provider: ProviderGemini, APIKey: "sentinel-key", Model: "gemini-4-hydrogen"}
+	if err := store.Save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	orig, _ := os.ReadFile(path)
+
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0o700)
+
+	err := store.Save(cfg)
+	if err == nil {
+		t.Fatal("expected Save to error on read-only dir")
+	}
+	if errors.Unwrap(err) == nil {
+		t.Fatalf("expected wrapped error, got %v", err)
+	}
+
+	// Destination untouched.
+	got, _ := os.ReadFile(path)
+	if string(got) != string(orig) {
+		t.Fatal("destination was modified by failed Save")
+	}
+
+	// No .tmp file remains.
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".agent-") {
+			t.Fatalf("unexpected temp file leftover: %s", e.Name())
+		}
+	}
+}
+
+// TestFileConfigStoreSaveRenameFailure covers SPEC §4.1 R5 / AC-5: Save must
+// return a wrapped error when os.Rename cannot replace the destination (e.g.
+// the destination path is an existing directory), leave the destination
+// untouched, and leave no .tmp file behind.
+func TestFileConfigStoreSaveRenameFailure(t *testing.T) {
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "dest")
+	if err := os.Mkdir(dest, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	store := NewFileConfigStore(dest)
+
+	cfg := Config{Provider: ProviderGemini, APIKey: "sentinel-key", Model: "gemini-4-hydrogen"}
+	err := store.Save(cfg)
+	if err == nil {
+		t.Fatal("expected Save to error when destination is a directory")
+	}
+	if errors.Unwrap(err) == nil {
+		t.Fatalf("expected wrapped error, got %v", err)
+	}
+
+	// Destination untouched (still a directory).
+	info, err := os.Stat(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !info.IsDir() {
+		t.Fatal("destination was replaced by failed Save")
+	}
+
+	// No .tmp file remains.
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".agent-") {
+			t.Fatalf("unexpected temp file leftover: %s", e.Name())
+		}
 	}
 }

@@ -65,11 +65,7 @@ func (h *handlers) handleTaxonomy(w http.ResponseWriter, r *http.Request) {
 func (h *handlers) handleProfile(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		p, err := h.svc.Profile()
-		if err != nil {
-			writeInternal(w, r, err)
-			return
-		}
+		p := h.svc.Profile()
 		writeJSON(w, http.StatusOK, p)
 		return
 	case http.MethodPut:
@@ -110,11 +106,7 @@ func (h *handlers) handleGap(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "method_not_allowed", "GET required")
 		return
 	}
-	gv, err := h.svc.Gap()
-	if err != nil {
-		writeInternal(w, r, err)
-		return
-	}
+	gv := h.svc.Gap()
 	writeJSON(w, http.StatusOK, gapResponse{
 		Automatic: gv.Automatic,
 		Added:     gv.Added,
@@ -163,11 +155,7 @@ func (h *handlers) handlePath(w http.ResponseWriter, r *http.Request) {
 		writeError(w, "method_not_allowed", "GET required")
 		return
 	}
-	pv, err := h.svc.Path()
-	if err != nil {
-		writeInternal(w, r, err)
-		return
-	}
+	pv := h.svc.Path()
 	writeJSON(w, http.StatusOK, pv)
 }
 

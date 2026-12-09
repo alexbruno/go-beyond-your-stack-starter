@@ -45,19 +45,19 @@ func NewService(store Store, tax *domain.Taxonomy) (*Service, error) {
 }
 
 // Profile returns a deep copy of the current profile.
-func (s *Service) Profile() (domain.Profile, error) {
+func (s *Service) Profile() domain.Profile {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return cloneProfile(s.profile), nil
+	return cloneProfile(s.profile)
 }
 
 // Snapshot returns the current profile and path under a single RLock so the
 // agent layer can build a consistent Input (profile + path + fingerprint).
-func (s *Service) Snapshot() (domain.Profile, domain.PathView, error) {
+func (s *Service) Snapshot() (domain.Profile, domain.PathView) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	pv := s.pathLocked()
-	return cloneProfile(s.profile), pv, nil
+	return cloneProfile(s.profile), pv
 }
 
 // SaveProfile replaces skills and goal, preserving gap overrides except that
@@ -126,7 +126,7 @@ func (s *Service) SaveProfile(skills []domain.ProfileSkill, goal *domain.Goal) (
 }
 
 // Gap recomputes and returns the automatic/effective gap views.
-func (s *Service) Gap() (GapView, error) {
+func (s *Service) Gap() GapView {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.gapLocked()
@@ -156,10 +156,10 @@ func (s *Service) SetOverrides(added, removed []int) (GapView, error) {
 	}
 	s.profile = profile
 
-	return s.gapLocked()
+	return s.gapLocked(), nil
 }
 
-func (s *Service) gapLocked() (GapView, error) {
+func (s *Service) gapLocked() GapView {
 	var targetSkills []int
 	if s.profile.Goal != nil {
 		targetSkills = append([]int{}, s.profile.Goal.TargetSkills...)
@@ -173,7 +173,7 @@ func (s *Service) gapLocked() (GapView, error) {
 		Added:     toSkills(addedRes),
 		Removed:   toSkills(removedRes),
 		Effective: toSkills(effective),
-	}, nil
+	}
 }
 
 func toSkills(src []*domain.Skill) []domain.Skill {
@@ -185,10 +185,10 @@ func toSkills(src []*domain.Skill) []domain.Skill {
 }
 
 // Path returns the derived learning path view from the current state.
-func (s *Service) Path() (domain.PathView, error) {
+func (s *Service) Path() domain.PathView {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.pathLocked(), nil
+	return s.pathLocked()
 }
 
 func (s *Service) pathLocked() domain.PathView {
@@ -452,13 +452,9 @@ func (s *Service) PromoteStep(skillID int) (PromoteView, error) {
 	}
 	s.profile = cloneProfile(profile)
 
-	gap, gerr := s.gapLocked()
-	if gerr != nil {
-		return PromoteView{}, gerr
-	}
 	return PromoteView{
 		Profile: cloneProfile(s.profile),
-		Gap:     gap,
+		Gap:     s.gapLocked(),
 		Path:    s.pathLocked(),
 	}, nil
 }

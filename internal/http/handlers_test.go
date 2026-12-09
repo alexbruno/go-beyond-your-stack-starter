@@ -260,6 +260,28 @@ func TestMethodAndNotFound(t *testing.T) {
 	}
 }
 
+// TestProfileMethodNotAllowed covers the default branch of handleProfile
+// (POST on /api/profile returns 405 method_not_allowed).
+func TestProfileMethodNotAllowed(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax, nil)
+	w := exec(mux, "POST", "/api/profile", map[string]any{"skills": []any{}, "goal": nil})
+	if w.Code != 405 || codeOf(t, w) != "method_not_allowed" {
+		t.Fatalf("expected 405 method_not_allowed, got %d %s", w.Code, w.Body.String())
+	}
+}
+
+// TestGapMethodNotAllowed covers the default branch of handleGap
+// (POST on /api/gap returns 405 method_not_allowed).
+func TestGapMethodNotAllowed(t *testing.T) {
+	svc, tax := newTestSuite(t)
+	mux := New(svc, tax, nil)
+	w := exec(mux, "POST", "/api/gap", nil)
+	if w.Code != 405 || codeOf(t, w) != "method_not_allowed" {
+		t.Fatalf("expected 405 method_not_allowed, got %d %s", w.Code, w.Body.String())
+	}
+}
+
 func TestGapAndOverrides(t *testing.T) {
 	svc, tax := newTestSuite(t)
 	mux := New(svc, tax, nil)
@@ -1244,5 +1266,44 @@ func TestHostOriginGuardIPv6LoopbackOriginAllowed(t *testing.T) {
 	}
 	if w.Code != 200 {
 		t.Fatalf("expected 200 for IPv6 loopback Origin, got %d %s", w.Code, w.Body.String())
+	}
+}
+
+// TestAgentHandlerMethodNotAllowed covers the method guards on the agent
+// endpoints (handleAgentStatus, handleAgentConfig, handleAgentPlan,
+// handleAgentSuggest, handleAgentReplan). Only the documented methods succeed;
+// everything else returns 405 method_not_allowed.
+func TestAgentHandlerMethodNotAllowed(t *testing.T) {
+	svc, tax, agentSvc := newAgentTestSuite(t)
+	mux := New(svc, tax, agentSvc)
+
+	cases := []struct {
+		name   string
+		method string
+		path   string
+		body   any
+	}{
+		{"PUT on status", http.MethodPut, "/api/agent/status", nil},
+		{"DELETE on status", http.MethodDelete, "/api/agent/status", nil},
+		{"POST on status", http.MethodPost, "/api/agent/status", nil},
+		{"GET on config", http.MethodGet, "/api/agent/config", nil},
+		{"POST on config", http.MethodPost, "/api/agent/config", nil},
+		{"GET on plan", http.MethodGet, "/api/agent/plan", nil},
+		{"PUT on plan", http.MethodPut, "/api/agent/plan", nil},
+		{"DELETE on plan", http.MethodDelete, "/api/agent/plan", nil},
+		{"GET on suggest-skills", http.MethodGet, "/api/agent/suggest-skills", nil},
+		{"PUT on suggest-skills", http.MethodPut, "/api/agent/suggest-skills", nil},
+		{"DELETE on suggest-skills", http.MethodDelete, "/api/agent/suggest-skills", nil},
+		{"GET on replan", http.MethodGet, "/api/agent/replan", nil},
+		{"PUT on replan", http.MethodPut, "/api/agent/replan", nil},
+		{"DELETE on replan", http.MethodDelete, "/api/agent/replan", nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := exec(mux, tc.method, tc.path, tc.body)
+			if w.Code != http.StatusMethodNotAllowed || codeOf(t, w) != "method_not_allowed" {
+				t.Fatalf("expected 405 method_not_allowed, got %d %s", w.Code, w.Body.String())
+			}
+		})
 	}
 }
