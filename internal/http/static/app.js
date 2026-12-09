@@ -422,12 +422,6 @@ function renderProfile() {
       if (o.value === sk.level) o.selected = true;
       sel.appendChild(o);
     }
-    sel.onchange = () => {
-      const candidate = cloneProfileState();
-      const csk = candidate.skills.find((x) => x.skillId === sk.skillId);
-      if (csk) csk.level = sel.value;
-      saveProfile(candidate);
-    };
     levelWrap.appendChild(sel);
     line2.appendChild(levelWrap);
 
@@ -443,12 +437,6 @@ function renderProfile() {
     inYears.value = sk.years;
     inYears.dataset.field = "years";
     inYears.setAttribute("aria-label", "Years of experience for " + s.name);
-    inYears.onchange = () => {
-      const candidate = cloneProfileState();
-      const csk = candidate.skills.find((x) => x.skillId === sk.skillId);
-      if (csk) csk.years = Math.max(0, parseInt(inYears.value, 10) || 0);
-      saveProfile(candidate);
-    };
     yearsWrap.appendChild(inYears);
     line2.appendChild(yearsWrap);
 
@@ -464,24 +452,44 @@ function renderProfile() {
     inNote.placeholder = "Note…";
     inNote.dataset.field = "note";
     inNote.setAttribute("aria-label", "Note for " + s.name);
-    inNote.onchange = () => {
-      const candidate = cloneProfileState();
-      const csk = candidate.skills.find((x) => x.skillId === sk.skillId);
-      if (csk) csk.note = inNote.value;
-      saveProfile(candidate);
-    };
     noteWrap.appendChild(inNote);
     line2.appendChild(noteWrap);
 
     const doneBtn = document.createElement("button");
     doneBtn.type = "button";
     doneBtn.className = "btn ghost row-done";
-    doneBtn.textContent = "Done";
-    doneBtn.onclick = (ev) => {
+    doneBtn.textContent = "Save";
+    doneBtn.onclick = withBusy(doneBtn, "Saving…", async (ev) => {
       ev.stopPropagation();
-      setExpanded(false);
-      pillBtn.focus();
-    };
+      const level = sel.value;
+      const years = inYears.value;
+      const note = inNote.value;
+      const candidate = cloneProfileState();
+      const csk = candidate.skills.find((x) => x.skillId === sk.skillId);
+      if (!csk) return;
+      csk.level = level;
+      csk.years = Math.max(0, parseInt(years, 10) || 0);
+      csk.note = note;
+      const ok = await saveProfile(candidate);
+      if (ok) {
+        expandedProfileSkills.delete(sk.skillId);
+        renderProfile();
+        const pill = els.profileList.querySelector(
+          '[data-skill-id="' + sk.skillId + '"] .level-pill'
+        );
+        if (pill) pill.focus();
+      } else {
+        const row = els.profileList.querySelector('[data-skill-id="' + sk.skillId + '"]');
+        if (row) {
+          const fLevel = row.querySelector('[data-field="level"]');
+          const fYears = row.querySelector('[data-field="years"]');
+          const fNote = row.querySelector('[data-field="note"]');
+          if (fLevel) fLevel.value = level;
+          if (fYears) fYears.value = years;
+          if (fNote) fNote.value = note;
+        }
+      }
+    });
     line2.appendChild(doneBtn);
 
     function setExpanded(open) {
